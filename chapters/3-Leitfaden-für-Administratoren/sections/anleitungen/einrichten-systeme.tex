@@ -1,4 +1,5 @@
 \subsection{Einrichten der Systeme}
+\label{einrichten-systeme}
 Um das Einrichten der Systeme einfacher und reproduzierbar zu machen, wird das Programm \textbf{Ansible} genutzt. Es ermöglicht die Beschreibung des gewünschten Systemzustands in Form von \texttt{yaml}-Dateien. Dies bietet im Wesentlichen zwei Vorteile: Systeme können innerhalb weniger Minuten einsatzbereit gemacht werden und Einstellungen werden nicht versehentlich vergessen.
 
 \textbf{Wichtig:} \textit{Tesla} wird auf dem Rechner selbst eingerichtet, während \textit{Gauss} über eine SSH-Verbindung eingerichtet wird.
@@ -6,6 +7,7 @@ Um das Einrichten der Systeme einfacher und reproduzierbar zu machen, wird das P
 Die entsprechenden Konfigurationsdateien können im \href{https://github.com/fsrphysik-uds/it-infrastructure}{Repository der IT-Infrastruktur} des Fachschaftsrats gefunden werden.
 
 \subsubsection{Arbeitsrechner: Tesla}
+\label{einrichten-tesla}
 Um Tesla mit Hilfe von Ansible einzurichten, wird zunächst das Programm selbst und Git benötigt. Diese werden wie folgt mit dem Terminal installiert:
 \begin{Codeblock}[title=bash]{bash}
 	# Zuerst System aktualisieren
@@ -45,3 +47,84 @@ Nun müssen noch die Monitoreinstellungen für \textit{fsrphysik} in KDE-Plasma 
 \end{enumerate}
 
 %TODO: Templates in Ordner "Templates" verschieben und texmf Ordner einrichten, sobald Gauss läuft
+
+\subsubsection{Server: Gauss}
+\label{einrichten-gauss}
+Gauss wird von einem anderen Rechner aus eingerichtet, z.\,B. von Tesla oder dem Laptop des Administrators. Auf diesem Rechner werden Ansible und Git wie bei Tesla installiert und das Repository der IT-Infrastruktur geklont. Voraussetzung ist, dass das \hyperref[grundsystem-installieren]{Grundsystem} installiert ist und die Anmeldung per SSH funktioniert.
+
+\minisec{SSH-Schlüssel hinterlegen}
+Die Anmeldung an Gauss erfolgt per SSH-Schlüssel statt per Passwort. Auf dem Rechner, von dem aus Gauss verwaltet wird, wird dazu einmalig ein Schlüssel erzeugt (falls noch keiner existiert) und auf Gauss hinterlegt:
+\begin{Codeblock}[title=bash]{bash}
+	# Schlüssel erzeugen, falls noch keiner existiert
+	ssh-keygen -t ed25519
+	# Schlüssel auf Gauss hinterlegen
+	ssh-copy-id admingauss@134.96.1.74
+	# Anmeldung testen, es darf kein Passwort mehr abgefragt werden
+	ssh admingauss@134.96.1.74
+\end{Codeblock}
+
+\minisec{SSH-Server absichern}
+Funktioniert die Anmeldung mit dem Schlüssel, wird der SSH-Server auf Gauss abgesichert. Dazu wird auf Gauss die Datei \texttt{/etc/ssh/sshd\_config.d/10-haertung.conf} mit folgendem Inhalt angelegt, z.\,B. mit \texttt{sudo nano}:
+\begin{Codeblock}[title=/etc/ssh/sshd\_config.d/10-haertung.conf]{text}
+	# Anmeldung nur für das Admin-Konto und nur per Schlüssel
+	PermitRootLogin no
+	AllowUsers admingauss
+	AuthenticationMethods publickey
+	PubkeyAuthentication yes
+	PasswordAuthentication no
+	KbdInteractiveAuthentication no
+	PermitEmptyPasswords no
+
+	# Erschwert das Durchprobieren von Schlüsseln und Passwörtern
+	MaxAuthTries 3
+	LoginGraceTime 30
+	MaxStartups 10:30:60
+
+	# Keine Weiterleitungen über die SSH-Verbindung
+	X11Forwarding no
+	AllowAgentForwarding no
+	AllowTcpForwarding no
+	AllowStreamLocalForwarding no
+	PermitTunnel no
+	GatewayPorts no
+	PermitUserEnvironment no
+
+	# Tote Verbindungen nach etwa 10 Minuten trennen
+	ClientAliveInterval 300
+	ClientAliveCountMax 2
+\end{Codeblock}
+
+Anschließend wird die Konfiguration geprüft und übernommen:
+\begin{Codeblock}[title=bash]{bash}
+	# Konfiguration prüfen, bei Fehlern NICHT neu laden
+	sudo sshd -t
+	# Konfiguration übernehmen
+	sudo systemctl reload ssh
+	# Wirksame Einstellungen kontrollieren
+	sudo sshd -T | grep -iE 'permitrootlogin|passwordauthentication|authenticationmethods|allowusers'
+\end{Codeblock}
+
+Die Einstellungen bewirken Folgendes:
+\begin{description}
+	\item[Anmeldung] Anmelden darf sich nur das \hyperref[gauss-benutzer]{Admin-Konto}, und zwar nur mit einem SSH-Schlüssel. Die direkte Anmeldung als \texttt{root} sowie jede Anmeldung per Passwort sind abgeschaltet. Damit laufen Angriffe, die Passwörter durchprobieren, ins Leere.
+	\item[Durchprobieren erschweren] Pro Verbindung sind nur drei Versuche erlaubt, die Anmeldung muss innerhalb von 30 Sekunden abgeschlossen sein, und bei vielen gleichzeitigen, nicht angemeldeten Verbindungen werden neue zunehmend abgewiesen.
+	\item[Weiterleitungen] SSH kann Ports, Netzwerk-Tunnel, grafische Programme und den SSH-Agenten weiterleiten. Nichts davon wird für die Verwaltung von Gauss gebraucht, daher ist alles abgeschaltet. Ansible funktioniert weiterhin. Wird später doch eine Portweiterleitung gebraucht, z.\,B. um eine Weboberfläche nur über SSH zu erreichen, wird \texttt{AllowTcpForwarding} auf \texttt{local} gesetzt.
+	\item[Tote Verbindungen] Antwortet der Rechner auf der anderen Seite nicht mehr, wird die Verbindung nach etwa zehn Minuten getrennt.
+\end{description}
+
+\notebox{Der Dateiname beginnt mit \texttt{10-}, weil bei SSH der erste gefundene Wert einer Einstellung gilt. Die Dateien in \texttt{sshd\_config.d} werden alphabetisch vor der Hauptkonfiguration gelesen, so können andere Dateien diese Einstellungen nicht überschreiben. Die Verschlüsselungsverfahren werden bewusst nicht festgelegt: Die Voreinstellungen von Debian Stable sind aktuell und werden mit Updates angepasst, eine feste Liste würde dagegen mit der Zeit veralten.}
+
+\importantbox{Die bestehende SSH-Sitzung erst schließen, nachdem in einem zweiten Terminal geprüft wurde, dass die Anmeldung per Schlüssel weiterhin funktioniert. Sonst ist Gauss nur noch mit Monitor und Tastatur erreichbar. Weitere Administratoren hinterlegen ihren Schlüssel, solange die Anmeldung per Passwort noch möglich ist, oder ein bereits berechtigter Administrator trägt ihn in \texttt{\textasciitilde/.ssh/authorized\_keys} des Admin-Kontos ein.}
+
+\minisec{Playbook ausführen}
+Im Ordner \texttt{ansible} des Repositorys wird die Einrichtung mit folgendem Befehl gestartet. Abgefragt wird das Passwort des \hyperref[gauss-benutzer]{Admin-Kontos} von Gauss für \texttt{sudo}.
+\begin{Codeblock}[title=bash]{bash}
+	ansible-playbook playbooks/setup.yml --limit gauss --ask-become-pass
+\end{Codeblock}
+
+Was danach zu tun ist, hängt von den Platten ab:
+\begin{description}
+	\item[Daten- und Backup-Platte bereits eingerichtet] Das ist der Fall, wenn nur das System von Gauss neu installiert wurde. Das Playbook findet die Platten über ihre Labels und bindet sie ein. Weitere Schritte sind nicht nötig. Zur Kontrolle muss \texttt{findmnt -t btrfs} die Subvolumes der \hyperref[gauss-datenplatte]{Datenplatte} anzeigen.
+	\item[Neue Platten] Die Platten werden wie in \autoref{datenplatte-einrichten} beschrieben eingerichtet, danach wird das Playbook erneut ausgeführt, oder der Server neu gestartet.
+\end{description}
+% TODO: Einrichten der Zugangsdaten der Dienste ergänzen.

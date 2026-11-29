@@ -1,0 +1,76 @@
+\subsection{Einrichten der Daten- und Backup-Platte von Gauss}
+\label{datenplatte-einrichten}
+Diese Anleitung beschreibt, wie die \hyperref[gauss-datenplatte]{Datenplatte} und die \hyperref[gauss-backups]{Backup-Platte} von Gauss neu eingerichtet werden. Das ist nötig, wenn Gauss mit neuen Platten aufgebaut wird oder eine der beiden Platten ersetzt wurde. Wird nur das System von Gauss neu installiert, sind die Platten bereits eingerichtet und diese Anleitung entfällt.
+
+Das Ansible-Playbook fasst die Platten selbst nie an. Es legt nur fest, wie sie eingebunden und gesichert werden. Formatieren und das Anlegen der Subvolumes passieren deshalb von Hand. Bevor die Platten eingerichtet werden, muss das \hyperref[einrichten-gauss]{Playbook für Gauss} einmal gelaufen sein, da es die benötigten Programme installiert.
+
+\warningbox{Beim Formatieren werden alle Daten auf der Platte gelöscht. Vor jedem \texttt{mkfs.btrfs} prüfen, dass der Gerätename wirklich zur richtigen Platte gehört. Wird nur die Datenplatte ersetzt, darf die Backup-Platte auf keinen Fall formatiert werden, da auf ihr die Backups für die anschließende \hyperref[daten-wiederherstellen-backup]{Wiederherstellung} liegen.}
+
+\subsubsection{Platten identifizieren}
+\label{datenplatte-einrichten-identifizieren}
+Die Gerätenamen der Platten werden mit folgendem Befehl angezeigt:
+\begin{Codeblock}[title=bash]{bash}
+	lsblk -o NAME,SIZE,TRAN,MODEL,FSTYPE,LABEL,MOUNTPOINTS
+\end{Codeblock}
+Die Platten werden an Größe, Anschluss (Spalte \texttt{TRAN}) und Modell erkannt:
+\begin{description}
+	\item[Systemplatte] NVMe-SSD mit 128\,GB, auf ihren Partitionen sind \texttt{/} und \texttt{/boot/efi} eingehängt.
+	\item[Datenplatte] NVMe-SSD mit 1\,TB (\texttt{lsblk} zeigt etwa \texttt{931,5G}), Modell Kioxia Exceria Plus G3.
+	\item[Backup-Platte] USB-Festplatte (\texttt{TRAN}: \texttt{usb}) mit 2\,TB (etwa \texttt{1,8T}), Modell Toshiba Canvio Basics.
+\end{description}
+Neue Platten haben in der Spalte \texttt{FSTYPE} noch keinen Eintrag. Im Folgenden steht \texttt{/dev/nvmeXn1} für die Datenplatte und \texttt{/dev/sdX} für die Backup-Platte.
+
+\subsubsection{Datenplatte einrichten}
+\label{datenplatte-einrichten-daten}
+Zuerst wird die Datenplatte mit dem Label \texttt{GAUSS-DATA} formatiert. Anschließend wird ihre oberste Ebene unter \texttt{/mnt/restore} eingehängt, um darin die Subvolumes anzulegen:
+\begin{Codeblock}[title=bash]{bash}
+	# Datenplatte formatieren
+	sudo mkfs.btrfs -L GAUSS-DATA /dev/nvmeXn1
+	# Oberste Ebene der Datenplatte einhängen
+	sudo mkdir -p /mnt/restore
+	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+	# Subvolumes anlegen
+	sudo btrfs subvolume create /mnt/restore/@paperless
+	sudo btrfs subvolume create /mnt/restore/@webspace
+	sudo btrfs subvolume create /mnt/restore/@fsrdata
+	sudo btrfs subvolume create /mnt/restore/@snapshots
+	# Kontrolle und aushängen
+	sudo btrfs subvolume list /mnt/restore
+	sudo umount /mnt/restore
+\end{Codeblock}
+
+\begin{itemize}
+	\item Die Option \texttt{subvolid=5} hängt die oberste Ebene der Platte ein. Dort liegen alle Subvolumes nebeneinander.
+	\item Die Liste der Subvolumes muss zur \hyperref[gauss-datenplatte]{Tabelle der Datenplatte} bzw. zur Variable \texttt{storage\_\allowbreak data\_\allowbreak subvolumes} im Playbook passen.
+	\item Das Subvolume \texttt{@snapshots} ist zwingend nötig. Das Backup-Programm btrbk legt es nicht selbst an und kann ohne es keine Snapshots erstellen.
+	\item Verlangt \texttt{mkfs.btrfs} die Option \texttt{-f}, liegt auf der Platte bereits ein Dateisystem. Das ist ein Warnsignal: Vor dem Erzwingen noch einmal prüfen, ob es die richtige Platte ist.
+\end{itemize}
+
+\notebox{Zum Einhängen wird bewusst \texttt{/mnt/restore} statt \texttt{/mnt/data} verwendet, da systemd \texttt{/mnt/data} sofort wieder aushängt, siehe \autoref{gauss-warten-oberste-ebene}.}
+
+% TODO: Besitzer der Subvolume-Wurzeln ergänzen, sobald die Dienste eingerichtet sind (z. B. UID von Paperless).
+
+\subsubsection{Backup-Platte einrichten}
+\label{datenplatte-einrichten-backup}
+Die Backup-Platte wird mit dem Label \texttt{GAUSS-BACKUP} formatiert. Auf ihr wird nur das Verzeichnis \texttt{gauss} angelegt, in das btrbk die Backups schreibt:
+\begin{Codeblock}[title=bash]{bash}
+	# Backup-Platte formatieren
+	sudo mkfs.btrfs -L GAUSS-BACKUP /dev/sdX
+	# Verzeichnis für die Backups anlegen
+	sudo mkdir -p /mnt/restore
+	sudo mount LABEL=GAUSS-BACKUP /mnt/restore
+	sudo mkdir /mnt/restore/gauss
+	sudo umount /mnt/restore
+\end{Codeblock}
+
+Das Verzeichnis \texttt{gauss} ist eine Schutzmaßnahme: Ist die Backup-Platte nicht eingehängt, gibt es \texttt{/mnt/backup/gauss} nicht, und btrbk bricht ab, statt die Backups auf die Systemplatte zu schreiben. Jedes Backup legt btrbk darin als eigenes, schreibgeschütztes Subvolume an.
+
+\subsubsection{Einbinden und prüfen}
+\label{datenplatte-einrichten-pruefen}
+Die neuen Platten werden erst eingebunden, wenn das \hyperref[einrichten-gauss]{Playbook für Gauss} erneut ausgeführt oder Gauss neu gestartet wird. Anschließend wird geprüft, ob alle Subvolumes eingehängt sind:
+\begin{Codeblock}[title=bash]{bash}
+	findmnt -t btrfs
+\end{Codeblock}
+In der Ausgabe müssen die Subvolumes der Datenplatte und \texttt{/mnt/snapshots} stehen. Die Mountpunkte \texttt{/mnt/data} und \texttt{/mnt/backup} dürfen dagegen nicht auftauchen, da sie nur während der Backups eingehängt werden.
+
+Zum Schluss wird das erste Backup von Hand gestartet und geprüft, wie in \autoref{gauss-warten-backup} und \autoref{gauss-warten-status} beschrieben. Das erste Backup überträgt alle Daten und dauert entsprechend länger, alle weiteren übertragen nur die Änderungen.

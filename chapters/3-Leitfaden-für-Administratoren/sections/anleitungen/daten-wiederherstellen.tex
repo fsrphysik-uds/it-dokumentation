@@ -1,0 +1,85 @@
+\subsection{Wiederherstellen von Daten auf Gauss}
+\label{daten-wiederherstellen}
+Diese Anleitung beschreibt, wie Daten von Gauss aus den \hyperref[gauss-backups]{Snapshots und Backups} wiederhergestellt werden. Die Abschnitte sind vom einfachsten zum aufwendigsten Fall geordnet. Es sollte immer der einfachste Weg gewählt werden, der zum Problem passt:
+\begin{description}
+	\item[Einzelne Dateien fehlen oder sind kaputt] \autoref{daten-wiederherstellen-dateien}
+	\item[Ein ganzes Subvolume ist kaputt, die Datenplatte funktioniert] \autoref{daten-wiederherstellen-snapshot}
+	\item[Die Datenplatte ist ausgefallen oder die Snapshots fehlen] \autoref{daten-wiederherstellen-backup}
+\end{description}
+
+Snapshots und Backups heißen \texttt{@<subvolume>.<zeitstempel>}, z.\,B. \texttt{@fsrdata.20261129T0300} für den Stand des Subvolumes \texttt{@fsrdata} vom 29.~November 2026 um 03:00 Uhr (UTC).
+
+\tipbox{Die Wiederherstellung sollte ab und zu geübt werden, z.\,B. einmal pro Semester mit einer einzelnen Datei aus dem Backup. So fällt rechtzeitig auf, wenn die Backups nicht brauchbar sind.}
+
+\subsubsection{Einzelne Dateien wiederherstellen}
+\label{daten-wiederherstellen-dateien}
+Die Snapshots der letzten 14 Tage liegen unter \texttt{/mnt/snapshots} und können wie normale Verzeichnisse durchsucht werden. Eine Datei wird einfach an ihren ursprünglichen Ort zurückkopiert:
+\begin{Codeblock}[title=bash]{bash}
+	# Vorhandene Snapshots anzeigen
+	ls /mnt/snapshots
+	# Datei aus dem Snapshot zurückkopieren
+	sudo cp -a /mnt/snapshots/@fsrdata.20261129T0300/pfad/zur/datei /srv/fsrdata/pfad/zur/
+\end{Codeblock}
+
+Ist der gesuchte Stand älter als 14 Tage, liegt er nur noch auf der Backup-Platte. Diese wird dazu kurz eingehängt:
+\begin{Codeblock}[title=bash]{bash}
+	sudo mkdir -p /mnt/restore-backup
+	sudo mount LABEL=GAUSS-BACKUP /mnt/restore-backup
+	ls /mnt/restore-backup/gauss
+	sudo cp -a /mnt/restore-backup/gauss/@fsrdata.20261001T0300/pfad/zur/datei /srv/fsrdata/pfad/zur/
+	sudo umount /mnt/restore-backup
+\end{Codeblock}
+
+\subsubsection{Ganzes Subvolume aus einem Snapshot wiederherstellen}
+\label{daten-wiederherstellen-snapshot}
+Ist ein ganzes Subvolume unbrauchbar, die Datenplatte aber in Ordnung, wird aus einem Snapshot ein neues, beschreibbares Subvolume erstellt. Das kaputte Subvolume wird dabei nicht gelöscht, sondern nur umbenannt, damit bei Bedarf noch Daten daraus gerettet werden können. Im Beispiel wird \texttt{@fsrdata} wiederhergestellt:
+\begin{Codeblock}[title=bash]{bash}
+	# Dienste stoppen, die das Subvolume nutzen, dann aushängen
+	sudo umount /srv/fsrdata
+	# Oberste Ebene der Datenplatte einhängen
+	sudo mkdir -p /mnt/restore
+	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+	# Kaputtes Subvolume umbenennen
+	sudo mv /mnt/restore/@fsrdata /mnt/restore/@fsrdata.kaputt
+	# Beschreibbares Subvolume aus dem Snapshot erstellen
+	sudo btrfs subvolume snapshot /mnt/restore/@snapshots/@fsrdata.20261129T0300 /mnt/restore/@fsrdata
+	# Aushängen und wieder einbinden
+	sudo umount /mnt/restore
+	sudo mount /srv/fsrdata
+\end{Codeblock}
+% TODO: Befehle zum Stoppen und Starten der Dienste ergänzen, sobald die Dienste eingerichtet sind.
+
+Anschließend werden die Dienste wieder gestartet. Wird das umbenannte Subvolume nicht mehr gebraucht, wird es über die oberste Ebene gelöscht:
+\begin{Codeblock}[title=bash]{bash}
+	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+	sudo btrfs subvolume delete /mnt/restore/@fsrdata.kaputt
+	sudo umount /mnt/restore
+\end{Codeblock}
+
+\subsubsection{Aus dem Backup wiederherstellen}
+\label{daten-wiederherstellen-backup}
+Ist die Datenplatte ausgefallen oder fehlt der benötigte Snapshot, werden die Daten von der Backup-Platte zurückgeholt. Wurde die Datenplatte ersetzt, wird sie zuerst wie in \autoref{datenplatte-einrichten-daten} beschrieben eingerichtet. Dabei wird nur die Datenplatte formatiert, \textbf{nicht} die Backup-Platte. Die Subvolumes, die aus dem Backup kommen, werden dabei nicht angelegt, nur \texttt{@snapshots}.
+
+Für jedes Subvolume, das wiederhergestellt werden soll, wird dann Folgendes ausgeführt. Im Beispiel wird \texttt{@fsrdata} wiederhergestellt:
+\begin{Codeblock}[title=bash]{bash}
+	# Datenplatte und Backup-Platte einhängen
+	sudo mkdir -p /mnt/restore /mnt/restore-backup
+	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+	sudo mount LABEL=GAUSS-BACKUP /mnt/restore-backup
+	# Neuestes Backup heraussuchen
+	ls /mnt/restore-backup/gauss | grep '^@fsrdata\.'
+	# Backup in das Snapshot-Subvolume der Datenplatte übertragen
+	sudo btrfs send /mnt/restore-backup/gauss/@fsrdata.20261129T0300 | sudo btrfs receive /mnt/restore/@snapshots/
+	# Beschreibbares Subvolume daraus erstellen
+	sudo btrfs subvolume snapshot /mnt/restore/@snapshots/@fsrdata.20261129T0300 /mnt/restore/@fsrdata
+	# Beide Platten aushängen
+	sudo umount /mnt/restore /mnt/restore-backup
+\end{Codeblock}
+
+Existiert das kaputte Subvolume noch, wird es vorher wie in \autoref{daten-wiederherstellen-snapshot} ausgehängt und umbenannt.
+
+\importantbox{Das Backup wird bewusst nach \texttt{@snapshots} übertragen. Dort erkennt btrbk es als gemeinsamen Stand von Datenplatte und Backup-Platte, und das nächste Backup überträgt nur die Änderungen. Wird es an einen anderen Ort übertragen, macht btrbk beim nächsten Lauf ein vollständiges Backup, das zusätzlichen Platz auf der Backup-Platte braucht.}
+
+\notebox{Meldet \texttt{btrfs receive} den Fehler \textit{File exists}, liegt der Snapshot noch auf der Datenplatte. Dann ist die Backup-Platte nicht nötig und die Wiederherstellung aus dem Snapshot nach \autoref{daten-wiederherstellen-snapshot} genügt.}
+
+Sind alle Subvolumes wiederhergestellt, werden sie mit \texttt{sudo mount -a} eingebunden oder Gauss wird neu gestartet. Zum Schluss wird mit \texttt{findmnt -t btrfs} geprüft, dass alles eingehängt ist, und ein Backup von Hand gestartet (\autoref{gauss-warten-backup}).

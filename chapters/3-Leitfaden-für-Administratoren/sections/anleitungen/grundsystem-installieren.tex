@@ -1,7 +1,6 @@
 \subsection{Installieren des Grundsystems}
 \label{grundsystem-installieren}
-Diese Anleitung beschreibt, wie Debian auf dem \hyperref[tesla]{Arbeitsrechner Tesla} oder dem \hyperref[gauss]{Server Gauss} neu installiert wird, z.\,B. nach einem Festplattenausfall oder wenn das System nicht mehr zu retten ist. Eingerichtet wird nur das Grundsystem. Alle weitere Software und Konfiguration wird anschließend mit dem Ansible-Playbook eingerichtet.
-% TODO: Verweis auf die Einrichtung per Ansible ergänzen, sobald der Abschnitt existiert.
+Diese Anleitung beschreibt, wie Debian auf dem \hyperref[tesla]{Arbeitsrechner Tesla} oder dem \hyperref[gauss]{Server Gauss} neu installiert wird, z.\,B. nach einem Festplattenausfall oder wenn das System nicht mehr zu retten ist. Eingerichtet wird nur das Grundsystem. Alle weitere Software und Konfiguration wird anschließend mit dem Ansible-Playbook eingerichtet, siehe \autoref{einrichten-systeme}.
 
 Der Ablauf ist für beide Rechner gleich. Die einzustellenden Werte stehen in der Referenz des jeweiligen Rechners, Abweichungen zwischen den Rechnern sind an den betreffenden Schritten angegeben.
 
@@ -48,7 +47,7 @@ Der Ablauf ist für beide Rechner gleich. Die einzustellenden Werte stehen in de
 \label{grundsystem-installieren-partitionieren}
 Die Systemplatte wird manuell partitioniert, weil die geführte Partitionierung eine Swap-Partition anlegt. Auf beiden Rechnern wird stattdessen später eine Swap-Datei verwendet. Welche Festplatte die Systemplatte ist und welche Werte einzustellen sind, steht bei den Partitionen von \hyperref[tesla-partitionen]{Tesla} bzw. \hyperref[gauss-partitionen]{Gauss}.
 
-\importantbox{Auf Gauss liegen die persistenten Daten aller Dienste auf der \hyperref[gauss-partitionen]{Datenplatte}. Sie hat dieselbe Größe wie die Systemplatte und darf im Installer weder ausgewählt noch verändert werden. Die Systemplatte von Gauss ist die NVMe-SSD (derzeit \texttt{nvme0n1}), die Datenplatte die SATA-SSD (derzeit \texttt{sda}).}
+\importantbox{Auf Gauss liegen die persistenten Daten aller Dienste auf der \hyperref[gauss-partitionen]{Datenplatte}. Sie darf im Installer weder ausgewählt noch verändert werden. System- und Datenplatte sind beide NVMe-SSDs und werden an ihrer Größe unterschieden: Die Systemplatte hat 128\,GB, die Datenplatte 1\,TB. Welcher Gerätename (\texttt{nvme0n1} oder \texttt{nvme1n1}) zu welcher Platte gehört, kann sich ändern und wird deshalb jedes Mal anhand der Größe geprüft. Die externe Backup-Platte wird vor der Installation abgezogen, damit sie nicht versehentlich verändert wird.}
 
 \begin{enumerate}
 	\item \textit{Partitionierungsmethode}: \textit{Manuell}.

@@ -1,6 +1,6 @@
 \subsection{Server: Gauss}
 \label{gauss}
-Der Server \texttt{gauss} stellt die Dienste des Fachschaftsrats bereit: Nextcloud, Paperless und die Buchführung. Alle Dateien des Fachschaftsrats liegen volldigitalisiert auf diesem Server.
+Der Server \texttt{gauss} stellt die Dienste des Fachschaftsrats bereit: die Archivwebsite, den Zugriff auf die Dateien des Fachschaftsrats per WebDAV, Paperless und die Buchführung. Alle Dateien des Fachschaftsrats liegen volldigitalisiert auf diesem Server.
 % TODO: Software für die Buchführung ergänzen (voraussichtlich Firefly III).
 
 Auf Gauss läuft die aktuelle stabile Version von Debian GNU/Linux. Bei der \hyperref[grundsystem-installieren]{Installation} wird nur das Grundsystem eingerichtet. Alle weitere Software und Konfiguration wird anschließend mit einem Ansible-Playbook eingerichtet, das von einem anderen Rechner aus per SSH auf Gauss ausgeführt wird.
@@ -31,11 +31,14 @@ Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Adm
 
 \subsubsection{Festplatten und Partitionen}
 \label{gauss-partitionen}
-Gauss hat zwei Festplatten mit jeweils 128\,GB:
+Gauss hat drei Festplatten:
 \begin{description}
-	\item[Systemplatte] Eine NVMe-SSD (derzeit \texttt{/dev/nvme0n1}) mit dem Betriebssystem. Sie ist mit einer GPT-Partitionstabelle für den Start über UEFI partitioniert. Es gibt keine Swap-Partition, stattdessen wird später eine Swap-Datei angelegt.
-	\item[Datenplatte] Eine SATA-SSD (derzeit \texttt{/dev/sda}) mit dem Dateisystem btrfs. Sie enthält die persistenten Daten aller Dienste und wird nicht bei der Installation, sondern mit dem Ansible-Playbook eingebunden. Bei einer Neuinstallation darf sie deshalb nicht verändert werden.
+	\item[Systemplatte] Eine NVMe-SSD mit 128\,GB mit dem Betriebssystem. Sie ist mit einer GPT-Partitions\-tabelle für den Start über UEFI partitioniert. Es gibt keine Swap-Partition, stattdessen wird später eine Swap-Datei angelegt.
+	\item[Datenplatte] Eine NVMe-SSD mit 1\,TB (Kioxia Exceria Plus G3) mit dem Dateisystem btrfs und dem Label \texttt{GAUSS-DATA}. Sie enthält die persistenten Daten aller Dienste und wird nicht bei der Installation, sondern mit dem Ansible-Playbook eingebunden. Bei einer Neuinstallation darf sie deshalb nicht verändert werden. Aufbau siehe \autoref{gauss-datenplatte}.
+	\item[Backup-Platte] Eine externe USB-Festplatte mit 2\,TB (Toshiba Canvio Basics, HDTB520MK3AA), die dauerhaft angeschlossen ist, mit dem Dateisystem btrfs und dem Label \texttt{GAUSS-BACKUP}. Auf ihr liegen die Backups der Datenplatte, siehe \autoref{gauss-backups}.
 \end{description}
+
+\importantbox{System- und Datenplatte sind beide NVMe-SSDs und unterscheiden sich vor allem in der Größe (128\,GB bzw. 1\,TB). Ihre Gerätenamen (\texttt{/dev/nvme0n1}, \texttt{/dev/nvme1n1}) können sich ebenso ändern wie der der Backup-Platte, z.\,B. wenn eine Platte fehlt oder hinzukommt. Daten- und Backup-Platte werden deshalb überall über ihre Labels angesprochen, z.\,B. \texttt{LABEL=GAUSS-DATA}, nie über den Gerätenamen.}
 
 Die Systemplatte ist wie folgt partitioniert:
 
@@ -58,3 +61,73 @@ Die Systemplatte ist wie folgt partitioniert:
 	\configitem{Typische Nutzung}{standard}
 	\configitem{Boot-Flag}{aus}
 \end{config}
+
+\subsubsection{Datenplatte}
+\label{gauss-datenplatte}
+Die Datenplatte ist in btrfs-Subvolumes aufgeteilt: eines pro Dienst bzw. Datenbestand und eines für die Snapshots. Jedes Subvolume wird an der Stelle eingehängt, an der der Dienst seine Daten erwartet. Zustandsdaten von Diensten liegen unter \texttt{/var/lib/<dienst>}, Dateien, die Nutzer direkt zu sehen bekommen, unter \texttt{/srv}. So lassen sich die Subvolumes einzeln sichern und wiederherstellen, ohne die anderen anzufassen.
+
+\begin{center}
+	\begin{tabularx}{\linewidth}{llX}
+		\toprule
+		\textbf{Subvolume} & \textbf{Eingehängt unter} & \textbf{Inhalt} \\
+		\midrule
+		\texttt{@paperless} & \texttt{/var/lib/paperless} & Daten von Paperless \\
+		\texttt{@webspace}  & \texttt{/srv/webspace}      & Inhalte der Archivwebsite, auch per WebDAV erreichbar \\
+		\texttt{@fsrdata}   & \texttt{/srv/fsrdata}       & Dateien des Fachschaftsrats, per WebDAV erreichbar \\
+		\texttt{@snapshots} & \texttt{/mnt/snapshots}     & Snapshots der anderen Subvolumes \\
+		\bottomrule
+	\end{tabularx}
+\end{center}
+
+Alle Subvolumes liegen direkt auf der obersten Ebene der Datenplatte, nicht ineinander verschachtelt. Welche Subvolumes es gibt, ist im Ansible-Playbook in der Variable \texttt{storage\_\allowbreak data\_\allowbreak subvolumes} der Datei \texttt{inventory/\allowbreak host\_vars/\allowbreak gauss.yml} festgelegt. Daraus erzeugt das Playbook die Einträge in \texttt{/etc/fstab} und die Konfiguration der Backups.
+
+\begin{config}
+	\configitem{Dateisystem}{btrfs}
+	\configitem{Label}{GAUSS-DATA}
+	\configitem{Einbindungsoptionen}{noatime,compress=zstd,nofail}
+\end{config}
+
+Zusätzlich gibt es zwei Mountpunkte, die nur bei Bedarf eingehängt werden:
+\begin{description}
+	\item[\texttt{/mnt/data}] Die oberste Ebene der Datenplatte. Sie wird nur während der Backups und der Prüfung der Platte eingehängt und danach von systemd automatisch wieder ausgehängt.
+	\item[\texttt{/mnt/backup}] Die Backup-Platte. Auch sie ist nur während der Backups und der Prüfung eingehängt.
+\end{description}
+
+\notebox{Weil systemd \texttt{/mnt/data} und \texttt{/mnt/backup} automatisch aushängt, sobald sie nicht mehr gebraucht werden, wird ein von Hand eingehängtes \texttt{mount /mnt/data} sofort wieder ausgehängt. Für Arbeiten von Hand wird deshalb ein eigener Mountpunkt verwendet, siehe \autoref{gauss-warten-oberste-ebene}.}
+
+\minisec{Verhalten ohne Datenplatte}
+Gauss startet auch ohne Datenplatte (Option \texttt{nofail}). Systemd wartet dabei etwa 10 Sekunden auf die Platte. Dienste, die ihre Daten auf der Datenplatte haben, starten dann nicht, statt in die leeren Mountpunkte auf der Systemplatte zu schreiben.
+
+Zusätzlich sind die leeren Mountpunkte auf der Systemplatte schreibgeschützt (Attribut \texttt{immutable}, gesetzt mit \texttt{chattr +i}). Ist eine Platte nicht eingehängt, schlägt jeder Versuch, dort etwas anzulegen, mit \textit{Die Operation ist nicht erlaubt} fehl, auch für \texttt{root}. Ist die Platte eingehängt, ist das Verzeichnis verdeckt und das Attribut wirkt nicht. Das Playbook setzt das Attribut bei jedem Lauf. Ein Mountpunkt lässt sich deshalb weder löschen noch umbenennen, siehe \autoref{gauss-warten-dienste}.
+
+\subsubsection{Snapshots und Backups}
+\label{gauss-backups}
+Snapshots und Backups werden mit dem Programm \textbf{btrbk} erstellt. Ein Lauf erstellt zuerst von jedem Subvolume einen Snapshot auf der Datenplatte und überträgt ihn anschließend auf die Backup-Platte. Nach dem ersten Lauf wird jeweils nur übertragen, was sich seit dem letzten Backup geändert hat. Snapshots und Backups sind schreibgeschützt.
+
+\begin{config}
+	\configitem{Zeitpunkt}{täglich um 03:00 Uhr (UTC)}
+	\configitem{Snapshots}{/mnt/snapshots/@<subvolume>.<zeitstempel>}
+	\configitem{Backups}{gauss/ auf der Backup-Platte}
+	\configitem{Aufbewahrung Snapshots}{14 Tage}
+	\configitem{Aufbewahrung Backups}{14 Tage, 8 Wochen, 12 Monate, 2 Jahre}
+	\configitem{Konfiguration}{/etc/btrbk/btrbk.conf}
+\end{config}
+
+Bei der Aufbewahrung wird jeweils der erste Stand eines Tages, einer Woche usw. behalten, der jeweils neueste Snapshot und das neueste Backup bleiben immer erhalten. Zeitpunkt und Aufbewahrung sind Variablen der Ansible-Rolle \texttt{storage}.
+
+Einmal im Monat, am ersten Sonntag um 05:00 Uhr (UTC), prüft ein \textbf{Scrub} beide Platten: Dabei werden alle Daten gelesen und mit ihren Prüfsummen verglichen. Defekte Daten fallen so auf, bevor sie gebraucht werden.
+
+\minisec{Verhalten bei Fehlern}
+\begin{description}
+	\item[Backup-Platte fehlt] Die Snapshots werden trotzdem erstellt. Das Backup wird übersprungen und der Dienst \texttt{btrbk.service} als fehlgeschlagen markiert. Auf die Systemplatte wird nichts geschrieben. Solange das Backup fehlschlägt, löscht btrbk \textbf{keine} Snapshots, die Datenplatte füllt sich also nach und nach. Ist die Platte wieder da, holt der nächste Lauf das Backup nach.
+	\item[Datenplatte fehlt] Es werden weder Snapshots noch Backups erstellt, \texttt{btrbk.service} wird als fehlgeschlagen markiert.
+\end{description}
+
+\importantbox{Fehler werden nicht automatisch gemeldet. Ob Backups und Scrub erfolgreich waren, muss regelmäßig von Hand geprüft werden, siehe \autoref{gauss-warten-status}.}
+
+\minisec{Grenzen}
+\begin{itemize}
+	\item Snapshots liegen auf derselben Platte wie die Daten. Sie schützen vor versehentlichem Löschen, aber nicht vor einem Ausfall der Datenplatte. Davor schützt nur das Backup.
+	\item Es gibt kein Backup außer Haus. Die Backup-Platte steht am selben Ort wie der Server. Brand, Wasserschaden, Diebstahl oder Überspannung können Server und Backup gleichzeitig zerstören.
+	\item Wer Administratorrechte auf Gauss hat, kann auch die Backups verändern oder löschen.
+\end{itemize}

@@ -1,0 +1,79 @@
+\subsection{Wartung von Gauss}
+\label{gauss-warten}
+Diese Anleitung beschreibt wiederkehrende Aufgaben um die Funktionalität des Servers \textit{Gauss} zu gewährleisten. Dazu gehören zum Beispiel das Prüfen der Festplatten und Updates. Alle Befehle werden per SSH auf Gauss mit dem Admin-Konto ausgeführt.
+% TODO: Abschnitt zu Updates ergänzen.
+
+\subsubsection{Backups und Plattenprüfung kontrollieren}
+\label{gauss-warten-status}
+Fehler bei Backups und Plattenprüfung werden nicht automatisch gemeldet. Deshalb sollte regelmäßig, z.\,B. einmal pro Woche, Folgendes geprüft werden:
+\begin{Codeblock}[title=bash]{bash}
+	# Fehlgeschlagene Dienste anzeigen (sollte leer sein)
+	systemctl --failed
+	# Wann liefen Backup und Plattenprüfung zuletzt, wann laufen sie wieder?
+	systemctl list-timers 'btrbk*' 'btrfs-scrub*'
+	# Ausgabe der letzten Backups
+	journalctl -u btrbk.service -n 50
+	# Ausgabe der letzten Plattenprüfungen
+	journalctl -u 'btrfs-scrub@*' -n 30
+	# Belegter Platz auf der Datenplatte
+	sudo btrfs filesystem usage /mnt/snapshots
+\end{Codeblock}
+
+\begin{description}
+	\item[Backup fehlgeschlagen] Steht im Protokoll von btrbk \texttt{Target "/mnt/backup/gauss" aborted}, war die Backup-Platte nicht erreichbar. Mit \texttt{lsblk -o NAME,LABEL} prüfen, ob die Platte mit dem Label \texttt{GAUSS-BACKUP} angeschlossen ist, und anschließend ein Backup von Hand starten (\autoref{gauss-warten-backup}). Solange Backups fehlschlagen, werden keine alten Snapshots gelöscht und die Datenplatte füllt sich.
+	\item[Fehler bei der Plattenprüfung] Bei einer gesunden Platte endet die Ausgabe des Scrubs mit \texttt{Error summary: no errors found}. Werden Fehler gemeldet, ist die betroffene Platte vermutlich defekt und sollte ersetzt werden, siehe \autoref{datenplatte-einrichten} und \autoref{daten-wiederherstellen-backup}.
+\end{description}
+
+\subsubsection{Backup von Hand starten}
+\label{gauss-warten-backup}
+Ein Backup kann jederzeit von Hand gestartet werden, z.\,B. vor größeren Änderungen:
+\begin{Codeblock}[title=bash]{bash}
+	sudo systemctl start btrbk.service
+\end{Codeblock}
+Der Befehl kehrt zurück, wenn das Backup fertig ist. Das Ergebnis steht anschließend in \texttt{journalctl -u btrbk.service}. Es wird bewusst nicht \texttt{btrbk run} verwendet: Nur über den Dienst werden die Datenplatte und die Backup-Platte für die Dauer des Backups eingehängt.
+
+\subsubsection{Arbeiten auf der obersten Ebene der Platten}
+\label{gauss-warten-oberste-ebene}
+Für Arbeiten an den Subvolumes, z.\,B. zum Anlegen oder Wiederherstellen, wird die oberste Ebene der Datenplatte bzw. die Backup-Platte von Hand eingehängt. Dafür werden eigene Mountpunkte verwendet, nicht \texttt{/mnt/data} und \texttt{/mnt/backup}. Diese beiden werden von systemd automatisch ausgehängt, sobald kein Backup und keine Plattenprüfung sie mehr braucht. Ein von Hand eingehängtes \texttt{/mnt/data} wäre deshalb sofort wieder weg.
+\begin{Codeblock}[title=bash]{bash}
+	sudo mkdir -p /mnt/restore /mnt/restore-backup
+	# Oberste Ebene der Datenplatte
+	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+	# Backup-Platte
+	sudo mount LABEL=GAUSS-BACKUP /mnt/restore-backup
+
+	# ... Arbeiten erledigen ...
+
+	# Nach Beenden der Wartungsarbeiten
+	sudo umount /mnt/restore /mnt/restore-backup
+\end{Codeblock}
+
+\subsubsection{Dienste hinzufügen oder entfernen}
+\label{gauss-warten-dienste}
+Jeder Dienst mit eigenen Daten bekommt ein eigenes Subvolume auf der Datenplatte. Um einen \textbf{neuen Dienst} hinzuzufügen:
+\begin{enumerate}
+	\item Im Repository der IT-Infrastruktur in \texttt{ansible/\allowbreak inventory/\allowbreak host\_vars/\allowbreak gauss.yml} einen Eintrag in \texttt{storage\_\allowbreak data\_\allowbreak subvolumes} ergänzen:
+	      \begin{Codeblock}[title=yaml]{yaml}
+		      - { name: "@dienst", path: /var/lib/dienst }
+	      \end{Codeblock}
+	\item Das Subvolume über die \hyperref[gauss-warten-oberste-ebene]{oberste Ebene} anlegen:
+	      \begin{Codeblock}[title=bash]{bash}
+		      sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
+		      sudo btrfs subvolume create /mnt/restore/@dienst
+		      sudo umount /mnt/restore
+	      \end{Codeblock}
+	\item Das \hyperref[einrichten-gauss]{Playbook für Gauss} ausführen. Es trägt das Subvolume in \texttt{/etc/fstab} ein, hängt es ein, schützt den Mountpunkt und nimmt es in die Backups auf.
+	\item Der Dienst selbst muss in seiner systemd-Unit \texttt{RequiresMountsFor=/var/lib/dienst} setzen, damit er ohne Datenplatte nicht startet.
+\end{enumerate}
+
+Um einen \textbf{Dienst zu entfernen}, wird sein Eintrag aus \texttt{storage\_\allowbreak data\_\allowbreak subvolumes} gelöscht und das Playbook ausgeführt. Danach wird das Subvolume nicht mehr eingebunden und nicht mehr gesichert. Der leere Mountpunkt ist aber weiterhin schreibgeschützt und muss vor dem Löschen freigegeben werden:
+\begin{Codeblock}[title=bash]{bash}
+	sudo umount /var/lib/dienst
+	sudo chattr -i /var/lib/dienst
+	sudo rmdir /var/lib/dienst
+\end{Codeblock}
+Das Subvolume selbst und seine alten Snapshots und Backups bleiben erhalten, bis sie über die oberste Ebene mit \texttt{sudo btrfs subvolume delete} gelöscht werden.
+
+\subsubsection{Backup-Platte tauschen}
+\label{gauss-warten-backup-platte}
+Ist die Backup-Platte voll oder defekt, wird eine neue Platte angeschlossen und wie in \autoref{datenplatte-einrichten-backup} eingerichtet. Das erste Backup auf die neue Platte überträgt alle Daten. Ist die alte Platte noch lesbar, sollte sie nicht weggeworfen, sondern an einem anderen Ort aufbewahrt werden. Sie dient dann als zusätzliches Backup außer Haus.
