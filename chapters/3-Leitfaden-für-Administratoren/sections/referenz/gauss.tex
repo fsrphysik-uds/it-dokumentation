@@ -64,17 +64,19 @@ Die Systemplatte ist wie folgt partitioniert:
 
 \subsubsection{Datenplatte}
 \label{gauss-datenplatte}
-Die Datenplatte ist in btrfs-Subvolumes aufgeteilt: eines pro Dienst bzw. Datenbestand und eines für die Snapshots. Jedes Subvolume wird an der Stelle eingehängt, an der der Dienst seine Daten erwartet. Zustandsdaten von Diensten liegen unter \texttt{/var/lib/<dienst>}, Dateien, die Nutzer direkt zu sehen bekommen, unter \texttt{/srv}. So lassen sich die Subvolumes einzeln sichern und wiederherstellen, ohne die anderen anzufassen.
+Die Datenplatte ist in btrfs-Subvolumes aufgeteilt: eines pro Dienst bzw. Datenbestand und eines für die Snapshots. Jedes Subvolume wird an der Stelle eingehängt, an der der Dienst seine Daten erwartet. Zustandsdaten von Diensten liegen unter \texttt{/var/lib/<dienst>}, Dateien, die Nutzer direkt zu sehen bekommen, unter \texttt{/srv/web}. So lassen sich die Subvolumes einzeln sichern und wiederherstellen, ohne die anderen anzufassen.
+
+Der Ordner \texttt{/srv/web} selbst liegt auf der Systemplatte und gehört \texttt{root}. Er ist die Wurzel des WebDAV-Zugangs: Darin sind nur die beiden Bereiche \texttt{fsrdata} und \texttt{webspace} beschreibbar. Neben ihnen kann nichts angelegt werden, und die Bereiche selbst lassen sich weder umbenennen noch löschen.
 
 \begin{center}
 	\begin{tabularx}{\linewidth}{llX}
 		\toprule
-		\textbf{Subvolume} & \textbf{Eingehängt unter} & \textbf{Inhalt} \\
+		\textbf{Subvolume}  & \textbf{Eingehängt unter}   & \textbf{Inhalt}                                       \\
 		\midrule
-		\texttt{@paperless} & \texttt{/var/lib/paperless} & Daten von Paperless \\
-		\texttt{@webspace}  & \texttt{/srv/webspace}      & Inhalte der Archivwebsite, auch per WebDAV erreichbar \\
-		\texttt{@fsrdata}   & \texttt{/srv/fsrdata}       & Dateien des Fachschaftsrats, per WebDAV erreichbar \\
-		\texttt{@snapshots} & \texttt{/mnt/snapshots}     & Snapshots der anderen Subvolumes \\
+		\texttt{@paperless} & \texttt{/var/lib/paperless} & Daten von Paperless                                   \\
+		\texttt{@fsrdata}   & \texttt{/srv/web/fsrdata}   & Dateien des Fachschaftsrats, per WebDAV erreichbar    \\
+		\texttt{@webspace}  & \texttt{/srv/web/webspace}  & Inhalte der Archivwebsite, auch per WebDAV erreichbar \\
+		\texttt{@snapshots} & \texttt{/mnt/snapshots}     & Snapshots der anderen Subvolumes                      \\
 		\bottomrule
 	\end{tabularx}
 \end{center}

@@ -18,7 +18,7 @@ Die Snapshots der letzten 14 Tage liegen unter \texttt{/mnt/snapshots} und könn
 	# Vorhandene Snapshots anzeigen
 	ls /mnt/snapshots
 	# Datei aus dem Snapshot zurückkopieren
-	sudo cp -a /mnt/snapshots/@fsrdata.20261129T0300/pfad/zur/datei /srv/fsrdata/pfad/zur/
+	sudo cp -a /mnt/snapshots/@fsrdata.20261129T0300/pfad/zur/datei /srv/web/fsrdata/pfad/zur/
 \end{Codeblock}
 
 Ist der gesuchte Stand älter als 14 Tage, liegt er nur noch auf der Backup-Platte. Diese wird dazu kurz eingehängt:
@@ -26,7 +26,7 @@ Ist der gesuchte Stand älter als 14 Tage, liegt er nur noch auf der Backup-Plat
 	sudo mkdir -p /mnt/restore-backup
 	sudo mount LABEL=GAUSS-BACKUP /mnt/restore-backup
 	ls /mnt/restore-backup/gauss
-	sudo cp -a /mnt/restore-backup/gauss/@fsrdata.20261001T0300/pfad/zur/datei /srv/fsrdata/pfad/zur/
+	sudo cp -a /mnt/restore-backup/gauss/@fsrdata.20261001T0300/pfad/zur/datei /srv/web/fsrdata/pfad/zur/
 	sudo umount /mnt/restore-backup
 \end{Codeblock}
 
@@ -35,7 +35,7 @@ Ist der gesuchte Stand älter als 14 Tage, liegt er nur noch auf der Backup-Plat
 Ist ein ganzes Subvolume unbrauchbar, die Datenplatte aber in Ordnung, wird aus einem Snapshot ein neues, beschreibbares Subvolume erstellt. Das kaputte Subvolume wird dabei nicht gelöscht, sondern nur umbenannt, damit bei Bedarf noch Daten daraus gerettet werden können. Im Beispiel wird \texttt{@fsrdata} wiederhergestellt:
 \begin{Codeblock}[title=bash]{bash}
 	# Dienste stoppen, die das Subvolume nutzen, dann aushängen
-	sudo umount /srv/fsrdata
+	sudo umount /srv/web/fsrdata
 	# Oberste Ebene der Datenplatte einhängen
 	sudo mkdir -p /mnt/restore
 	sudo mount -o subvolid=5 LABEL=GAUSS-DATA /mnt/restore
@@ -45,7 +45,7 @@ Ist ein ganzes Subvolume unbrauchbar, die Datenplatte aber in Ordnung, wird aus 
 	sudo btrfs subvolume snapshot /mnt/restore/@snapshots/@fsrdata.20261129T0300 /mnt/restore/@fsrdata
 	# Aushängen und wieder einbinden
 	sudo umount /mnt/restore
-	sudo mount /srv/fsrdata
+	sudo mount /srv/web/fsrdata
 \end{Codeblock}
 % TODO: Befehle zum Stoppen und Starten der Dienste ergänzen, sobald die Dienste eingerichtet sind.
 
