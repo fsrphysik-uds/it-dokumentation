@@ -18,6 +18,21 @@ Gauss liegt im selben Netz wie \hyperref[tesla-netzwerk]{Tesla}. Da es dort kein
 	\configitem{DNS-Server}{134.96.7.100 134.96.7.99 134.96.7.5}
 \end{config}
 
+\subsubsection{Firewall}
+\label{gauss-firewall}
+Eingehende Verbindungen filtert eine Firewall mit \texttt{nftables}. Alles, was nicht ausdrücklich erlaubt ist, wird verworfen.
+
+\begin{config}
+	\configitem{Erlaubt (TCP)}{22 (SSH), 443 (HTTPS)}
+	\configitem{Immer erlaubt}{Antworten auf eigene Verbindungen, ICMP, Loopback}
+	\configitem{Ausgehend}{alles erlaubt}
+	\configitem{Weiterleiten}{gesperrt}
+	\configitem{Konfiguration}{/etc/nftables.conf, /etc/nftables.conf.d/}
+	\configitem{Ports festgelegt in}{firewall\_allowed\_tcp\_ports}
+\end{config}
+
+Die Variable mit den erlaubten Ports steht in den Einstellungen von Gauss im Playbook (\texttt{host\_vars/\allowbreak gauss.yml}). Port 80 (HTTP) ist bewusst geschlossen: Alle Webdienste sind nur per HTTPS erreichbar, eine Umleitung von HTTP auf HTTPS gibt es nicht. Das Playbook prüft die Regeln bei jedem Lauf mit \texttt{nft -c}, bevor sie geladen werden. Die aktiven Regeln zeigt \texttt{sudo nft list ruleset}.
+
 \subsubsection{Benutzerkonten}
 \label{gauss-benutzer}
 Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Admin-Konto über \texttt{sudo} erledigt. Das Admin-Konto hat ein eigenes Passwort, das sich von dem auf Tesla unterscheidet. Es wird vom jeweils aktuellen Administrator bei der Übernahme selbst festgelegt.
@@ -76,7 +91,7 @@ Der Ordner \texttt{/srv/web} selbst liegt auf der Systemplatte und gehört \text
 		\texttt{@paperless} & \texttt{/var/lib/paperless} & Daten von Paperless                                   \\
 		\texttt{@fsrdata}   & \texttt{/srv/web/fsrdata}   & Dateien des Fachschaftsrats, per WebDAV erreichbar    \\
 		\texttt{@webspace}  & \texttt{/srv/web/webspace}  & Inhalte der Archivwebsite, auch per WebDAV erreichbar \\
-		\texttt{@tls}       & \texttt{/etc/ssl/fsr}      & Zertifikate der Webdienste \\
+		\texttt{@tls}       & \texttt{/etc/ssl/fsr}       & Zertifikate der Webdienste                            \\
 		\texttt{@snapshots} & \texttt{/mnt/snapshots}     & Snapshots der anderen Subvolumes                      \\
 		\bottomrule
 	\end{tabularx}
@@ -133,4 +148,163 @@ Einmal im Monat, am ersten Sonntag um 05:00 Uhr (UTC), prüft ein \textbf{Scrub}
 	\item Snapshots liegen auf derselben Platte wie die Daten. Sie schützen vor versehentlichem Löschen, aber nicht vor einem Ausfall der Datenplatte. Davor schützt nur das Backup.
 	\item Es gibt kein Backup außer Haus. Die Backup-Platte steht am selben Ort wie der Server. Brand, Wasserschaden, Diebstahl oder Überspannung können Server und Backup gleichzeitig zerstören.
 	\item Wer Administratorrechte auf Gauss hat, kann auch die Backups verändern oder löschen.
+\end{itemize}
+
+\subsubsection{Webserver}
+\label{gauss-webserver}
+Alle Webdienste laufen über den Webserver \textbf{nginx} aus den Paketquellen von Debian. Jeder Dienst hat eine eigene Domain und eine eigene Konfiguration (vHost):
+\begin{center}
+	\begin{tabularx}{\linewidth}{ll>{\raggedright\arraybackslash}X}
+		\toprule
+		\textbf{Domain}                          & \textbf{vHost}        & \textbf{Dienst}                                                \\
+		\midrule
+		\texttt{dav.gauss.fs.uni-saarland.de}    & \texttt{webdav.conf}  & WebDAV-Zugang zu \texttt{fsrdata} und \texttt{webspace}        \\
+		\texttt{archiv.gauss.fs.uni-saarland.de} & \texttt{archive.conf} & Öffentliche Archivwebsite mit dem Inhalt von \texttt{webspace} \\
+		\bottomrule
+	\end{tabularx}
+\end{center}
+
+\begin{config}
+	\configitem{Grundeinstellungen}{/etc/nginx/conf.d/fsr-base.conf}
+	\configitem{TLS-Einstellungen}{/etc/nginx/snippets/fsr-tls.conf}
+	\configitem{vHosts}{/etc/nginx/sites-available/}
+	\configitem{Aktive vHosts}{/etc/nginx/sites-enabled/}
+	\configitem{Zertifikate}{/etc/ssl/fsr/<domain>/}
+	\configitem{Logs}{/var/log/nginx/}
+	\configitem{Zusatzmodule}{fancyindex (Archiv), dav-ext (WebDAV)}
+\end{config}
+
+\minisec{TLS}
+Die Webdienste sprechen nur HTTPS mit TLS~1.2 und 1.3. Die Protokolle und Verschlüsselungsverfahren gibt Debian in \texttt{/etc/nginx/nginx.conf} vor; sie werden mit Updates aktuell gehalten. Das Playbook prüft bei jedem Lauf, dass diese Vorgaben und das Verbergen der nginx-Version (\texttt{server\_tokens off}) wirksam sind und bricht sonst mit einem Hinweis ab. Zusätzlich weist jeder vHost die Browser per HSTS an, die Domain ein Jahr lang nur per HTTPS aufzurufen. Wer Gauss unter einem anderen Namen oder direkt über die IP-Adresse aufruft, wird schon beim Verbindungsaufbau abgewiesen. Die Zertifikate stellt das HIZ aus, siehe \autoref{zertifikate}.
+
+\minisec{Aktivierung der vHosts}
+Das Playbook legt jeden vHost an, aktiviert ihn aber nur, wenn seine Voraussetzungen erfüllt sind. Fehlt etwas, bleibt der Dienst aus und das Playbook gibt einen Hinweis aus; nginx und die übrigen Dienste laufen weiter.
+\begin{description}
+	\item[Alle Dienste] Zertifikat und Schlüssel liegen in \texttt{/etc/\allowbreak ssl/\allowbreak fsr/\allowbreak <domain>/}.
+	\item[WebDAV] Zusätzlich sind \texttt{fsrdata} und \texttt{webspace} eingehängt, da dort die Uploads zwischengespeichert werden.
+\end{description}
+Jede Änderung an der Konfiguration wird vor dem Neuladen mit \texttt{nginx -t} geprüft. Schlägt die Prüfung fehl, lädt nginx nicht neu und die bisherige Konfiguration bleibt aktiv. Am Ende jedes Playbook-Laufs wird die Konfiguration noch einmal geprüft, auch wenn sich nichts geändert hat.
+
+\minisec{Abhängigkeit von der Datenplatte}
+Die Zertifikate (Subvolume \texttt{@tls}) und die Bereiche von WebDAV liegen auf der Datenplatte. Beim Booten wartet nginx deshalb, bis sie eingehängt sind. Fehlt die Datenplatte, findet nginx die Zertifikate nicht und startet nicht: Dann sind alle Webdienste nicht erreichbar, Gauss selbst läuft aber weiter und ist per SSH erreichbar.
+
+\minisec{Logs}
+nginx protokolliert alle Zugriffe mit IP-Adresse in \texttt{/var/log/nginx/}. Die Logs werden täglich rotiert und spätestens nach 7 Tagen gelöscht, wie in der Datenschutzerklärung der Universität angegeben. Das Löschen übernimmt der Timer \texttt{fsr-\allowbreak nginx-\allowbreak log-\allowbreak cleanup.timer}, die Frist ist die Variable \texttt{nginx\_\allowbreak log\_\allowbreak max\_\allowbreak days}. Wie die Logs gelesen und die Löschung geprüft wird, steht in \autoref{gauss-warten-logs}.
+
+\subsubsection{WebDAV}
+\label{gauss-webdav}
+Über WebDAV greifen die Mitglieder des Fachschaftsrats mit dem Dateimanager oder dem Browser auf die Dateien in \texttt{/srv/web} zu. Angemeldet wird sich mit Benutzername und Passwort (\autoref{webdav-konten}).
+
+\begin{config}
+	\configitem{Adresse}{https://dav.gauss.fs.uni-saarland.de/}
+	\configitem{Wurzel}{/srv/web}
+	\configitem{Bereiche}{fsrdata, webspace}
+	\configitem{Konten}{/etc/nginx/webdav.htpasswd}
+	\configitem{Größte Datei}{4 GB}
+	\configitem{Einstellungen}{roles/webdav/defaults/main.yml}
+\end{config}
+
+\minisec{Bereiche und Rechte}
+Die oberste Ebene zeigt nur die beiden Bereiche \texttt{fsrdata} und \texttt{webspace} und kann nur gelesen werden. In den Bereichen darf jedes Konto lesen, hochladen, anlegen, umbenennen, verschieben und löschen. Unterschiedliche Rechte für einzelne Konten oder Gruppen gibt es nicht. Alles, was in \texttt{webspace} liegt, ist zusätzlich öffentlich auf der Archivwebsite sichtbar.
+
+Auf der Platte gehören alle Dateien dem Benutzer \texttt{www-data}, unter dem nginx läuft. Wer eine Datei hochgeladen hat, wird nicht gespeichert.
+
+\minisec{Schutz der Bereiche}
+nginx löscht beim Löschen, Verschieben oder Überschreiben eines Ordners zuerst dessen gesamten Inhalt. Damit ein falscher Klick nicht einen ganzen Bereich leert, gelten folgende Sperren:
+\begin{itemize}
+	\item Ein Bereich selbst kann nicht gelöscht werden, nur sein Inhalt.
+	\item Ein Bereich kann nicht verschoben, kopiert oder umbenannt werden.
+	\item Nichts kann auf die oberste Ebene oder an die Stelle eines Bereichs verschoben oder kopiert werden.
+\end{itemize}
+Diese Sperren schützen vor Versehen, nicht vor Absicht: Den Inhalt eines Bereichs kann jedes Konto löschen. Davor schützen die Snapshots (\autoref{gauss-backups}).
+
+\minisec{Hochladen}
+Hochgeladene Dateien speichert nginx zuerst im versteckten Ordner \texttt{.upload-tmp} des jeweiligen Bereichs zwischen und benennt sie erst nach vollständigem Empfang um. Da der Ordner im selben Subvolume liegt, muss die Datei dafür nicht kopiert werden. Über WebDAV und die Archivwebsite ist der Ordner nicht erreichbar. Deshalb startet WebDAV nur, wenn die Bereiche eingehängt sind (\autoref{gauss-webserver}).
+
+Sperren von Dateien (\texttt{LOCK}), die z.\,B. Office-Programme und der Finder von macOS setzen, werden unterstützt. Sie liegen nur im Arbeitsspeicher von nginx und verfallen bei einem Neustart.
+
+\minisec{Im Browser}
+Die Adresse lässt sich auch im Browser öffnen. Ordner werden dann als einfache Liste angezeigt, Dateien werden immer heruntergeladen statt im Browser geöffnet. So kann eine hochgeladene HTML-Datei keinen Code mit den Rechten des angemeldeten Kontos ausführen. Hochladen ist im Browser nicht möglich.
+% TODO: Verhalten von Windows (Dateigröße bis 50 MB) und macOS Finder testen und hier ergänzen.
+
+\subsubsection{Archivwebsite}
+\label{gauss-archiv}
+Die Archivwebsite zeigt den Inhalt des Bereichs \texttt{webspace} öffentlich und ohne Anmeldung als Ordnerliste. Sie kann nur gelesen werden; gepflegt wird der Inhalt per WebDAV (\autoref{gauss-webdav}). Ausnahme ist der Ordner \texttt{Altklausuren}, der nur mit einem Zugang erreichbar ist.
+
+\begin{config}
+	\configitem{Adresse}{https://archiv.gauss.fs.uni-saarland.de/}
+	\configitem{Inhalt}{/srv/web/webspace}
+	\configitem{Theme}{/var/www/fsr-archive/theme/}
+	\configitem{Kopf, Fuß, Kontakt}{/var/www/fsr-archive/pages/}
+	\configitem{Kontaktseite}{/kontakt}
+	\configitem{Einstellungen}{roles/archive/defaults/main.yml}
+\end{config}
+
+\minisec{Aufbau der Seiten}
+Die Ordnerliste erzeugt nginx mit dem Zusatzmodul \textbf{fancyindex}. Vor und nach der Liste fügt es Kopf und Fuß der Seite ein; beide holt es sich über interne Adressen, die von außen nicht abrufbar sind. Im Browser baut ein Skript aus der Liste die Kartenansicht mit Pfadleiste, Filter (alle, Ordner, Dateien) und Sortierung. Es rechnet die Zeiten, die nginx in UTC liefert, in die Ortszeit des Besuchers um und zeigt Größen lesbar an. Ohne JavaScript bleibt die einfache Liste von nginx stehen. Die Kontaktseite ist eine eigene, schlichte Seite ohne Kopf des Archivs.
+
+Kopf, Fuß und Kontaktseite erzeugt das Playbook aus Vorlagen in \texttt{roles/\allowbreak archive/\allowbreak templates/\allowbreak theme/}. Die übrigen Dateien des Themes werden unverändert kopiert und liegen im Repository in \texttt{roles/\allowbreak archive/\allowbreak files/\allowbreak theme/}:
+\begin{description}
+	\item[\texttt{archive.css}] Farben, Schriften und Layout. Die Farben stehen am Anfang der Datei, getrennt für den dunklen und den hellen Modus.
+	\item[\texttt{archive.js}] Baut die Kartenansicht. Dateinamen werden dabei nie als HTML eingefügt, damit ein präparierter Dateiname keinen Code einschleusen kann.
+	\item[\texttt{color-mode.js}] Der Knopf für hellen und dunklen Modus. Ohne eigene Wahl folgt die Seite der Einstellung des Geräts; eine abweichende Wahl merkt sich der Browser.
+	\item[\texttt{logo-dark.svg}, \texttt{logo-light.svg}] Das Logo für den dunklen bzw. hellen Modus. Es müssen SVG-Dateien sein, da das Playbook aus ihrem Inhalt die Versionsnummer in der Adresse bildet.
+\end{description}
+Das Theme ist unter der Adresse \texttt{/\_theme/} erreichbar. Ein Ordner mit diesem Namen in \texttt{webspace} wäre deshalb nicht abrufbar und wird ausgeblendet.
+
+\minisec{Einstellungen}
+Die Einstellungen stehen in \texttt{roles/\allowbreak archive/\allowbreak defaults/\allowbreak main.yml} und sind dort kommentiert. Die wichtigsten:
+\begin{description}
+	\item[\texttt{archive\_title}, \texttt{archive\_subtitle}] Titel und Untertitel im Kopf. Der Titel steht auch im Browser-Tab und am Anfang der Pfadleiste.
+	\item[\texttt{archive\_nav}] Die Menüpunkte unter dem Titel mit Bezeichnung, Adresse und optional einem Symbol (\texttt{home}, \texttt{file}, \texttt{cap}, \texttt{folder}, \texttt{globe}). Ordner-Adressen beginnen und enden mit \texttt{/}, externe Adressen bekommen ein Pfeilsymbol.
+	\item[\texttt{archive\_footer\_links}] Die Links in der Fußzeile.
+	\item[\texttt{archive\_contact}] Die Angaben auf der Kontaktseite.
+	\item[\texttt{archive\_robots}] Bitte an Suchmaschinen, z.\,B. \texttt{"noindex, nofollow"}. Leer bedeutet, dass das Archiv erfasst werden darf.
+	\item[\texttt{archive\_ignore}] Dateinamen, die in der Liste nicht angezeigt werden, als reguläre Ausdrücke ohne Beachtung der Groß- und Kleinschreibung. Sie sind nur ausgeblendet und über ihre Adresse weiterhin abrufbar.
+	\item[\texttt{archive\_protected\_dir}] Der Ordner mit Zugangsschutz (\texttt{Altklausuren}).
+\end{description}
+
+\minisec{Sicherheit}
+Da jedes Mitglied beliebige Dateien in \texttt{webspace} ablegen kann, behandelt die Website alle Inhalte als nicht vertrauenswürdig:
+\begin{itemize}
+	\item Dateien werden immer heruntergeladen, nie im Browser geöffnet. Eine hochgeladene HTML-Datei wird also nicht als Seite angezeigt. Aus demselben Grund ersetzt eine \texttt{index.html} in einem Ordner nicht die Ordnerliste.
+	\item Eine Sicherheitsrichtlinie (Content Security Policy) erlaubt Stylesheets und Skripte nur aus dem Theme und Bilder nur vom eigenen Server. Alles andere blockiert der Browser, auch Schriftdateien aus dem Theme. Soll eine eigene Schrift eingebunden werden, muss die Richtlinie in \texttt{roles/\allowbreak archive/\allowbreak templates/\allowbreak archive.conf.j2} um \texttt{font-src} erweitert werden.
+	\item Dateien und Ordner, deren Name mit einem Punkt beginnt, sind weder sichtbar noch abrufbar. Dazu gehört der Upload-Zwischenspeicher von WebDAV.
+	\item Es sind nur Abrufe erlaubt (\texttt{GET}); hochladen oder ändern lässt sich über die Website nichts.
+\end{itemize}
+
+\minisec{Altklausuren}
+Der Ordner \texttt{Altklausuren} in \texttt{webspace} ist mit Benutzername und Passwort geschützt (HTTP Basic Auth). Die befristeten Zugänge stehen in \texttt{/var/\allowbreak lib/\allowbreak fsr-exam-access/\allowbreak access.htpasswd} und werden mit \texttt{fsr-exam-access} verwaltet; abgelaufene löscht der Timer \texttt{fsr-\allowbreak exam-\allowbreak access-\allowbreak cleanup.timer} alle 15 Minuten (\autoref{altklausuren-zugaenge}). Um das Erraten von Passwörtern zu bremsen, nimmt nginx am Ordner höchstens 10 Anfragen pro Sekunde je IP-Adresse an, darüber antwortet es mit dem Fehler 429.
+
+Auf der Startseite wird der Ordner nicht aufgelistet, erreichbar ist er über das Menü. Der Schutz hängt am Namen und an der Lage des Ordners: Ein umbenannter oder verschobener Ordner und Kopien der Klausuren an anderer Stelle sind öffentlich abrufbar. Da das Ausblenden die Groß- und Kleinschreibung nicht beachtet, würde z.\,B. ein Ordner \texttt{altklausuren} zwar ebenfalls ausgeblendet, wäre aber ungeschützt.
+
+\subsubsection{Regelmäßige Aufgaben}
+\label{gauss-timer}
+Wiederkehrende Aufgaben laufen als systemd-Timer. Alle Zeiten sind in UTC. Verpasst ein Timer seinen Zeitpunkt, z.\,B. weil Gauss ausgeschaltet war, wird die Aufgabe beim nächsten Start nachgeholt.
+\begin{center}
+	\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}p{0.22\linewidth}>{\raggedright\arraybackslash}X}
+		\toprule
+		\textbf{Timer}                          & \textbf{Zeitpunkt}            & \textbf{Aufgabe} \\
+		\midrule
+		\texttt{btrbk.timer}                    & täglich 03:00                 & Snapshots und Backups (\autoref{gauss-backups}) \\
+		\texttt{btrfs-scrub@mnt-data.timer}     & erster Sonntag im Monat 05:00 & Prüfung der Datenplatte \\
+		\texttt{btrfs-scrub@mnt-backup.timer}   & erster Sonntag im Monat 05:00 & Prüfung der Backup-Platte \\
+		\texttt{fsr-exam-access-cleanup.timer}  & alle 15 Minuten               & Abgelaufene Zugänge zu den Altklausuren löschen (\autoref{altklausuren-zugaenge}) \\
+		\texttt{fsr-nginx-log-cleanup.timer}    & stündlich                     & nginx-Logs nach spätestens 7 Tagen löschen (\autoref{gauss-warten-logs}) \\
+		\bottomrule
+	\end{tabularx}
+\end{center}
+Den Status aller Timer zeigt \texttt{systemctl list-timers}. Fehler meldet keiner der Timer von selbst; sie werden bei der regelmäßigen Wartung geprüft (\autoref{gauss-warten-status}). Daneben laufen die Timer von Debian, z.\,B. für automatische Sicherheitsupdates.
+
+\subsubsection{Grenzen der Webdienste}
+\label{gauss-web-grenzen}
+Folgende Einschränkungen sind bewusst in Kauf genommen:
+\begin{itemize}
+	\item \textbf{Gleiche Rechte für alle.} Jedes WebDAV-Konto darf in allen Bereichen alles. Ordner nur für bestimmte Mitglieder sind nicht möglich, und es wird nicht gespeichert, wer welche Datei hochgeladen oder gelöscht hat.
+	\item \textbf{Schutz vor Versehen, nicht vor Absicht.} Die Sperren in WebDAV verhindern nur, dass ganze Bereiche gelöscht oder verschoben werden. Gegen absichtlich gelöschte Inhalte helfen nur Snapshots und Backups.
+	\item \textbf{Schutz der Altklausuren am Ordnernamen.} Wird der Ordner umbenannt oder verschoben oder werden Klausuren an eine andere Stelle in \texttt{webspace} kopiert, sind sie öffentlich.
+	\item \textbf{Nur HTTPS.} Port 80 ist geschlossen. Wer eine Adresse mit \texttt{http://} aufruft, erreicht nichts, statt umgeleitet zu werden.
+	\item \textbf{Abhängigkeit von der Datenplatte.} Ohne Datenplatte startet nginx nicht, alle Webdienste sind dann nicht erreichbar.
+	\item \textbf{Keine automatischen Meldungen.} Abgelaufene Zertifikate, fehlgeschlagene Timer oder ein ausgefallener Webserver fallen nur bei der regelmäßigen Wartung auf.
+	\item \textbf{Zugänge und Konten außerhalb der Backups.} WebDAV-Konten und Zugänge zu den Altklausuren liegen auf der Systemplatte und müssen nach einer Neuinstallation neu angelegt werden.
 \end{itemize}
