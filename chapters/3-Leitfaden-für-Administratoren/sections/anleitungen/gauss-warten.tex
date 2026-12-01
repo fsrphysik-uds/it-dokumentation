@@ -1,6 +1,6 @@
 \subsection{Wartung von Gauss}
 \label{gauss-warten}
-Diese Anleitung beschreibt wiederkehrende Aufgaben um die Funktionalität des Servers \textit{Gauss} zu gewährleisten. Dazu gehören zum Beispiel das Prüfen der Festplatten und Updates. Alle Befehle werden per SSH auf Gauss mit dem Admin-Konto ausgeführt.
+Diese Anleitung beschreibt wiederkehrende Aufgaben um die Funktionalität des Servers \textit{Gauss} zu gewährleisten. Dazu gehören zum Beispiel das Prüfen der Festplatten, der Zertifikate und Updates. Alle Befehle werden per SSH auf Gauss mit dem Admin-Konto ausgeführt.
 % TODO: Abschnitt zu Updates ergänzen.
 
 \subsubsection{Backups und Plattenprüfung kontrollieren}
@@ -23,6 +23,16 @@ Fehler bei Backups und Plattenprüfung werden nicht automatisch gemeldet. Deshal
 	\item[Backup fehlgeschlagen] Steht im Protokoll von btrbk \texttt{Target "/mnt/backup/gauss" aborted}, war die Backup-Platte nicht erreichbar. Mit \texttt{lsblk -o NAME,LABEL} prüfen, ob die Platte mit dem Label \texttt{GAUSS-BACKUP} angeschlossen ist, und anschließend ein Backup von Hand starten (\autoref{gauss-warten-backup}). Solange Backups fehlschlagen, werden keine alten Snapshots gelöscht und die Datenplatte füllt sich.
 	\item[Fehler bei der Plattenprüfung] Bei einer gesunden Platte endet die Ausgabe des Scrubs mit \texttt{Error summary: no errors found}. Werden Fehler gemeldet, ist die betroffene Platte vermutlich defekt und sollte ersetzt werden, siehe \autoref{datenplatte-einrichten} und \autoref{daten-wiederherstellen-backup}.
 \end{description}
+
+\subsubsection{Ablaufdatum der Zertifikate prüfen}
+\label{gauss-warten-zertifikate}
+Die Zertifikate der Webdienste gelten nur wenige Monate, und Gauss meldet nicht, wenn eines bald abläuft. Deshalb sollte etwa einmal im Monat geprüft werden, wann sie ablaufen:
+\begin{Codeblock}[title=bash]{bash}
+	sudo sh -c 'for d in /etc/ssl/fsr/*/; do
+		echo "$d: $(openssl x509 -in "$d/fullchain.pem" -noout -enddate)"
+	done'
+\end{Codeblock}
+Läuft ein Zertifikat in weniger als einem Monat ab, wird es wie in \autoref{zertifikate-erneuern} erneuert. Ist es bereits abgelaufen, lässt sich der Dienst in Browsern nicht mehr öffnen.
 
 \subsubsection{Backup von Hand starten}
 \label{gauss-warten-backup}

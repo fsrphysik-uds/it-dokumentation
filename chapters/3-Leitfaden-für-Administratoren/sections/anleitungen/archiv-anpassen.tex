@@ -1,0 +1,28 @@
+\subsection{Archivwebsite anpassen}
+\label{archiv-anpassen}
+Die Inhalte der Archivwebsite (\texttt{https://archiv.gauss.fs.uni-saarland.de/}), also Ordner und Dateien, pflegen die Mitglieder per WebDAV im Bereich \texttt{webspace}. Alles andere, z.\,B. Titel, Menü, Kontaktdaten und Aussehen, ist im Repository der IT-Infrastruktur festgelegt und wird per Ansible auf Gauss übertragen. Eine Übersicht aller Einstellungen und Dateien steht in \autoref{gauss-archiv}. Änderungen werden immer so vorgenommen:
+\begin{enumerate}
+	\item Die Änderung im Repository vornehmen (siehe die Beispiele unten) und committen.
+	\item Das Playbook nur für die Archivwebsite ausführen:
+	      \begin{Codeblock}[title=bash]{bash}
+		      ansible-playbook playbooks/setup.yml --limit gauss --ask-become-pass --tags archive
+	      \end{Codeblock}
+	\item Die Website im Browser prüfen. Ein Neuladen ohne Cache ist nicht nötig: Die Adressen von Stylesheet, Skripten und Logos enthalten eine Versionsnummer, die sich bei jeder Änderung ändert.
+\end{enumerate}
+Die Einstellungen stehen in \texttt{ansible/\allowbreak roles/\allowbreak archive/\allowbreak defaults/\allowbreak main.yml}.
+
+\subsubsection{Kontaktdaten oder Links in der Fußzeile ändern}
+\label{archiv-anpassen-kontakt}
+Die Angaben der Kontaktseite (\texttt{/kontakt}) stehen in \texttt{archive\_contact}, die Links der Fußzeile in \texttt{archive\_footer\_links}. Impressum und Datenschutz verweisen auf die Seiten der Universität.
+
+\subsubsection{Logo austauschen}
+\label{archiv-anpassen-logo}
+Das Logo gibt es in zwei Varianten, für den dunklen und den hellen Modus. Die neuen Dateien ersetzen \texttt{logo-dark.svg} bzw. \texttt{logo-light.svg} in \texttt{ansible/\allowbreak roles/\allowbreak archive/\allowbreak files/\allowbreak theme/}. Es müssen SVG-Dateien sein. Große SVG-Dateien, z.\,B. aus einem Grafikprogramm exportiert, lassen sich oft deutlich verkleinern, indem die Koordinaten auf wenige Nachkommastellen gerundet werden.
+
+\subsubsection{Archiv aus Suchmaschinen entfernen}
+\label{archiv-anpassen-suchmaschinen}
+Standardmäßig dürfen Suchmaschinen das Archiv erfassen. Soll es nicht in Suchergebnissen erscheinen, wird gesetzt:
+\begin{Codeblock}[title=yaml]{yaml}
+	archive_robots: "noindex, nofollow"
+\end{Codeblock}
+Das ist nur eine Bitte an die Suchmaschinen. Das Archiv bleibt öffentlich abrufbar; bereits erfasste Seiten verschwinden erst nach einiger Zeit aus den Ergebnissen.

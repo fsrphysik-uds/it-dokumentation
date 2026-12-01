@@ -1,0 +1,65 @@
+\subsection{Zugänge zu den Altklausuren vergeben}
+\label{altklausuren-zugaenge}
+Der Ordner \texttt{Altklausuren} im Bereich \texttt{webspace} ist auf der Archivwebsite (\texttt{https://archiv.gauss.fs.uni-saarland.de/Altklausuren/}) nur mit Benutzername und Passwort erreichbar. Auf der Startseite des Archivs wird er nicht aufgelistet, Studierende gelangen über den Menüpunkt \enquote{Altklausuren} dorthin. Gepflegt wird der Inhalt wie alles andere per WebDAV.
+
+Studierende erhalten einen befristeten Zugang, der nach einer festgelegten Zahl von Tagen ungültig wird. Die Zugänge werden mit dem Befehl \texttt{fsr-exam-access} auf Gauss verwaltet. Alle Befehle werden per SSH mit dem Admin-Konto ausgeführt. Änderungen gelten sofort.
+
+\subsubsection{Zugang anlegen}
+\label{altklausuren-zugaenge-anlegen}
+\begin{Codeblock}[title=bash]{bash}
+	# Zugang für 30 Tage mit erzeugtem Namen
+	sudo fsr-exam-access add 30
+	# Zugang für 180 Tage mit eigenem Namen
+	sudo fsr-exam-access add 180 max.mustermann
+\end{Codeblock}
+Die Zahl gibt an, wie viele Tage der Zugang ab jetzt gültig ist (1 bis 730). Ohne Namen wird einer der Form \texttt{ak-xxxxx} erzeugt. Das Passwort wird immer zufällig erzeugt (12 Zeichen). Benutzername, Passwort und Ablaufdatum werden angezeigt:
+\begin{Codeblock}[title=Ausgabe]{text}
+	Benutzername: ak-7hq3x
+	Passwort:     Rk4mTzW9pQ2e
+	Gültig bis:   31.12.2026 14:05 CET
+\end{Codeblock}
+Das Passwort wird nur dieses eine Mal angezeigt und lässt sich später nicht mehr auslesen. In Namen und Passwörtern kommen keine leicht verwechselbaren Zeichen vor (z.\,B. \texttt{0} und \texttt{O}, \texttt{1} und \texttt{l}), damit sie auch auf Papier oder mündlich weitergegeben werden können. Die Zugangsdaten werden persönlich oder per Mail an die Uni-Adresse der Person übergeben.
+
+Ein Zugang kann von mehreren Personen genutzt werden, z.\,B. ein Zugang für alle Teilnehmenden eines Vorkurses. Mit einem eigenen Zugang pro Person lässt sich ein einzelner Zugang aber gezielt sperren.
+
+\subsubsection{Zugang verlängern}
+\label{altklausuren-zugaenge-verlaengern}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-exam-access extend <name> <tage>
+\end{Codeblock}
+Der Zugang gilt danach \texttt{<tage>} Tage ab jetzt, nicht ab dem bisherigen Ablaufdatum. Ein bereits abgelaufener Zugang kann nur verlängert werden, solange er noch nicht gelöscht wurde (siehe unten), sonst wird ein neuer angelegt.
+
+\subsubsection{Zugang sperren}
+\label{altklausuren-zugaenge-loeschen}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-exam-access del <name>
+\end{Codeblock}
+Löscht den Zugang sofort, z.\,B. wenn Zugangsdaten weitergegeben wurden.
+
+\subsubsection{Zugänge anzeigen}
+\label{altklausuren-zugaenge-anzeigen}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-exam-access list
+\end{Codeblock}
+Zeigt alle Zugänge mit ihrem Ablaufdatum an. Abgelaufene Zugänge, die noch nicht gelöscht wurden, sind mit \enquote{abgelaufen, wird gelöscht} markiert.
+
+\subsubsection{Ablauf der Zugänge}
+\label{altklausuren-zugaenge-ablauf}
+nginx prüft bei der Anmeldung nur Benutzername und Passwort, nicht das Ablaufdatum. Ungültig wird ein Zugang erst, wenn er gelöscht ist. Das übernimmt der Timer \texttt{fsr-exam-access-cleanup.timer} alle 15 Minuten; ein abgelaufener Zugang funktioniert also bis zu 15 Minuten länger. Von Hand löschen lassen sich abgelaufene Zugänge mit:
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-exam-access cleanup
+\end{Codeblock}
+Ob der Timer läuft und was er zuletzt gelöscht hat, zeigen:
+\begin{Codeblock}[title=bash]{bash}
+	systemctl list-timers fsr-exam-access-cleanup.timer
+	journalctl -u fsr-exam-access-cleanup.service
+\end{Codeblock}
+Beim Aufräumen wird alles gelöscht, was kein gültiges Ablaufdatum hat. Ein Zugang, der an dem Befehl vorbei z.\,B. mit \texttt{htpasswd} angelegt wurde, verschwindet deshalb beim nächsten Lauf.
+
+\subsubsection{Hintergrund}
+\label{altklausuren-zugaenge-hintergrund}
+Die Zugänge stehen in \texttt{/var/lib/fsr-exam-access/access.htpasswd}, eine Zeile pro Zugang im Format \texttt{name:bcrypt-hash:bis=<Unix-Zeit>}. Die Datei gehört \texttt{root}, nginx darf sie nur lesen. Das Playbook legt sie an, falls sie fehlt, verändert aber nie ihren Inhalt. Sie liegt auf der Systemplatte und ist nicht in den Backups enthalten; beim Neuaufsetzen von Gauss gehen die Zugänge verloren.
+
+Um das Erraten von Passwörtern zu bremsen, nimmt nginx am geschützten Ordner höchstens 10 Anfragen pro Sekunde je IP-Adresse an; darüber antwortet es mit dem Fehler 429.
+
+\warningbox{\textbf{Wichtig:} Der Schutz hängt am Namen des Ordners. Wird \texttt{Altklausuren} umbenannt oder verschoben, oder werden Klausuren in einen anderen Ordner kopiert, sind sie öffentlich abrufbar. Soll der Ordner anders heißen, muss zuerst \texttt{archive\_\allowbreak protected\_\allowbreak dir} in \texttt{ansible/\allowbreak roles/\allowbreak archive/\allowbreak defaults/\allowbreak main.yml} geändert und das Playbook ausgeführt werden. Der Menüpunkt in \texttt{archive\_\allowbreak nav} muss ebenfalls angepasst werden.}

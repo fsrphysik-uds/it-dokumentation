@@ -1,0 +1,45 @@
+\subsection{WebDAV-Konten verwalten}
+\label{webdav-konten}
+Über WebDAV (\texttt{https://dav.gauss.fs.uni-saarland.de/}) greifen die Mitglieder des Fachschaftsrats auf die Bereiche \texttt{fsrdata} und \texttt{webspace} der Datenplatte zu. Jedes Mitglied bekommt ein eigenes Konto aus Benutzername und Passwort. Alle Konten haben dieselben Rechte: Sie dürfen in beiden Bereichen lesen und schreiben. Was in \texttt{webspace} liegt, ist zusätzlich öffentlich auf der Archivwebsite sichtbar.
+
+Die Konten werden mit dem Befehl \texttt{fsr-webdav-account} auf Gauss verwaltet. Alle Befehle werden per SSH mit dem Admin-Konto ausgeführt. Änderungen gelten sofort, ein Neustart von nginx ist nicht nötig.
+
+\subsubsection{Konto anlegen}
+\label{webdav-konten-anlegen}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-webdav-account add <name>
+\end{Codeblock}
+Das Passwort wird anschließend verdeckt abgefragt und muss wiederholt werden. Bleibt die Eingabe leer, erzeugt der Befehl ein zufälliges Passwort mit 10 Zeichen und zeigt es an. Ein Passwort als Argument gibt es bewusst nicht, da es sonst im Protokoll von \texttt{sudo} und in der Prozessliste stünde.
+
+Für den Namen sind nur Kleinbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich erlaubt, am Anfang ein Buchstabe oder eine Ziffer.
+
+\notebox{Namen sollten stets nach folgender Konvention gewählt werden: \texttt{vorname.nachname}}
+
+Die Zugangsdaten werden der Person persönlich oder per Mail an ihre Uni-Adresse übergeben.
+
+\subsubsection{Passwort ändern}
+\label{webdav-konten-passwort}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-webdav-account passwd <name>
+\end{Codeblock}
+Die Abfrage funktioniert wie beim Anlegen. Mitglieder können ihr Passwort nicht selbst ändern. Hat jemand sein Passwort vergessen, wird ein neues gesetzt.
+
+\subsubsection{Konto löschen}
+\label{webdav-konten-loeschen}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-webdav-account del <name>
+\end{Codeblock}
+Scheidet ein Mitglied aus dem Fachschaftsrat aus, sollte sein Konto zeitnah gelöscht werden. Die Dateien, die es hochgeladen hat, bleiben erhalten.
+
+\subsubsection{Konten anzeigen}
+\label{webdav-konten-anzeigen}
+\begin{Codeblock}[title=bash]{bash}
+	sudo fsr-webdav-account list
+\end{Codeblock}
+Zeigt alle Benutzernamen an. Es empfiehlt sich, die Liste z.\,B. zu Beginn jeder Amtszeit mit den aktuellen Mitgliedern abzugleichen.
+
+\subsubsection{Hintergrund}
+\label{webdav-konten-hintergrund}
+Die Konten stehen in \texttt{/etc/nginx/webdav.htpasswd}, die Passwörter nur als bcrypt-Hash. Die Datei gehört \texttt{root}, nginx darf sie nur lesen. Das Playbook legt die Datei an, falls sie fehlt, verändert aber nie ihren Inhalt. Beim Neuaufsetzen von Gauss gehen die Konten deshalb verloren, wenn die Datei nicht vorher gesichert wurde; sie liegt nicht auf der Datenplatte und ist nicht in den Backups enthalten.
+
+Die Datei sollte nicht von Hand bearbeitet werden. Der Befehl stellt nach jeder Änderung die Rechte wieder her. Fehlen sie, kann nginx die Datei nicht lesen und keine Anmeldung funktioniert mehr.

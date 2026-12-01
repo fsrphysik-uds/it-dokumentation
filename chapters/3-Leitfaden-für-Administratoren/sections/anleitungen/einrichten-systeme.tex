@@ -122,9 +122,18 @@ Im Ordner \texttt{ansible} des Repositorys wird die Einrichtung mit folgendem Be
 	ansible-playbook playbooks/setup.yml --limit gauss --ask-become-pass
 \end{Codeblock}
 
-Was danach zu tun ist, hängt von den Platten ab:
-\begin{description}
-	\item[Daten- und Backup-Platte bereits eingerichtet] Das ist der Fall, wenn nur das System von Gauss neu installiert wurde. Das Playbook findet die Platten über ihre Labels und bindet sie ein. Weitere Schritte sind nicht nötig. Zur Kontrolle muss \texttt{findmnt -t btrfs} die Subvolumes der \hyperref[gauss-datenplatte]{Datenplatte} anzeigen.
-	\item[Neue Platten] Die Platten werden wie in \autoref{datenplatte-einrichten} beschrieben eingerichtet, danach wird das Playbook erneut ausgeführt, oder der Server neu gestartet.
-\end{description}
-% TODO: Einrichten der Zugangsdaten der Dienste ergänzen.
+Was danach zu tun ist, hängt von den Platten ab.
+
+\textbf{Daten- und Backup-Platte bereits eingerichtet.} Das ist der Fall, wenn nur das System von Gauss neu installiert wurde. Das Playbook findet die Platten über ihre Labels, bindet sie ein und aktiviert die Webdienste, da die Zertifikate auf der Datenplatte liegen. Ein Lauf genügt. Zur Kontrolle muss \texttt{findmnt -t btrfs} die Subvolumes der \hyperref[gauss-datenplatte]{Datenplatte} anzeigen. Anschließend werden die WebDAV-Konten (\autoref{webdav-konten}) und bei Bedarf die Zugänge zu den Altklausuren (\autoref{altklausuren-zugaenge}) neu angelegt; sie liegen auf der Systemplatte und gehen bei der Neuinstallation verloren.
+
+\textbf{Neue Platten (Ersteinrichtung).} Beim ersten Lauf gibt es noch keine Subvolumes und keine Zertifikate. Das Playbook richtet trotzdem alles Nötige ein, hängt aber nichts ein und aktiviert die Webdienste nicht; die entsprechenden Hinweise in der Ausgabe sind dann erwartet. Danach geht es so weiter:
+\begin{enumerate}
+	\item Die Platten wie in \autoref{datenplatte-einrichten} beschrieben formatieren und die Subvolumes anlegen. Dafür wird \texttt{btrfs-progs} gebraucht, das der erste Lauf installiert hat.
+	\item Das Playbook erneut ausführen. Jetzt werden die Subvolumes eingehängt, darunter auch \texttt{/etc/ssl/fsr} für die Zertifikate, und dessen Rechte gesetzt. Ein Neustart allein genügt hier nicht, da er die Rechte nicht setzt.
+	\item Die Zertifikate wie in \autoref{zertifikate} beschrieben ablegen. Das geht erst nach dem vorigen Schritt, sonst landen sie nicht auf der Datenplatte.
+	\item Das Playbook für die Webdienste erneut ausführen. Erst jetzt findet es die Zertifikate und aktiviert WebDAV und die Archivwebsite:
+	      \begin{Codeblock}[title=bash]{bash}
+		      ansible-playbook playbooks/setup.yml --limit gauss --ask-become-pass --tags webdav,archive
+	      \end{Codeblock}
+	\item Die WebDAV-Konten (\autoref{webdav-konten}) und bei Bedarf die Zugänge zu den Altklausuren (\autoref{altklausuren-zugaenge}) anlegen.
+\end{enumerate}

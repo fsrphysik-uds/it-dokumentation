@@ -1,0 +1,95 @@
+\subsection{Zertifikate einrichten und erneuern}
+\label{zertifikate}
+Alle Webdienste auf Gauss sind nur per HTTPS erreichbar. Dafür braucht jede verwendete Domain ein eigenes Zertifikat:
+\begin{center}
+	\begin{tabular}{ll}
+		\toprule
+		\textbf{Domain}                             & \textbf{Dienst} \\
+		\midrule
+		\texttt{archiv.gauss.fs.uni-saarland.de}    & Archivwebsite   \\
+		\texttt{dav.gauss.fs.uni-saarland.de}       & WebDAV          \\
+		\texttt{paperless.gauss.fs.uni-saarland.de} & Paperless       \\
+		\bottomrule
+	\end{tabular}
+\end{center}
+Die Zertifikate stellt das HIZ aus. Wie sie beantragt werden, steht auf der Seite des HIZ im Intranet. Diese Anleitung beschreibt, wie der dafür nötige Schlüssel erzeugt und das fertige Zertifikat auf Gauss eingerichtet wird. Alle Befehle werden per SSH mit dem Admin-Konto auf Gauss ausgeführt.
+
+\subsubsection{Schlüssel und Zertifikatsantrag erzeugen}
+\label{zertifikate-antrag}
+Der private Schlüssel wird direkt auf Gauss erzeugt und verlässt den Server nie. Für jede Domain wird ein eigener Ordner unter \texttt{/etc/ssl/fsr} angelegt, der genau wie die Domain heißt. Da \texttt{/etc/ssl/fsr} nur für \texttt{root} zugänglich ist, werden die Befehle dieses Abschnitts in einer Root-Shell ausgeführt. Am Beispiel der Archivwebsite:
+\begin{Codeblock}[title=bash]{bash}
+	sudo -i
+	H=archiv.gauss.fs.uni-saarland.de
+	mkdir -p /etc/ssl/fsr/$H
+	cd /etc/ssl/fsr/$H
+	# Privater Schlüssel, nur für root lesbar
+	(umask 077; openssl genrsa -out privkey.pem 4096)
+	# Zertifikatsantrag (CSR)
+	openssl req -new -key privkey.pem -out request.csr \
+		-subj "/CN=$H" -addext "subjectAltName=DNS:$H"
+\end{Codeblock}
+Den Inhalt von \texttt{request.csr} (\texttt{cat request.csr}) beim HIZ einreichen. Weicht das HIZ beim Schlüsseltyp oder bei den Angaben im Antrag ab, gelten dessen Vorgaben.
+
+\subsubsection{Zertifikat einrichten}
+\label{zertifikate-einrichten}
+nginx erwartet im Ordner der Domain zwei Dateien:
+\begin{description}
+	\item[\texttt{privkey.pem}] der private Schlüssel aus dem vorigen Schritt, Rechte \texttt{0600}, Besitzer \texttt{root}.
+	\item[\texttt{fullchain.pem}] das Zertifikat und dahinter die Zwischenzertifikate (Kette) im PEM-Format.
+\end{description}
+Die Dateien vom HIZ werden in den Ordner der Domain kopiert (in der Root-Shell aus dem vorigen Schritt). Liefert das HIZ Zertifikat und Kette als getrennte Dateien, werden sie in dieser Reihenfolge zusammengefügt:
+\begin{Codeblock}[title=bash]{bash}
+	cat zertifikat.pem kette.pem > fullchain.pem
+\end{Codeblock}
+Vor dem Einrichten prüfen, ob Zertifikat und Schlüssel zusammenpassen. Beide Befehle müssen denselben Wert ausgeben:
+\begin{Codeblock}[title=bash]{bash}
+	openssl x509 -in fullchain.pem -noout -pubkey | sha256sum
+	openssl pkey -in privkey.pem -pubout | sha256sum
+\end{Codeblock}
+
+Ist es das erste Zertifikat dieser Domain, wird anschließend das \hyperref[einrichten-gauss]{Playbook für Gauss} ausgeführt. Ohne Zertifikat aktiviert das Playbook den zugehörigen Dienst nämlich gar nicht, damit nginx nicht an der fehlenden Datei scheitert; es gibt dann nur einen Hinweis aus. Wird ein vorhandenes Zertifikat ersetzt, genügt es, nginx neu zu laden:
+\begin{Codeblock}[title=bash]{bash}
+	nginx -t && systemctl reload nginx
+\end{Codeblock}
+
+Ob nginx das neue Zertifikat ausliefert, zeigt (von einem anderen Rechner oder auf Gauss selbst):
+\begin{Codeblock}[title=bash]{bash}
+	echo | openssl s_client -connect archiv.gauss.fs.uni-saarland.de:443 \
+	-servername archiv.gauss.fs.uni-saarland.de 2>/dev/null \
+	| openssl x509 -noout -subject -enddate
+\end{Codeblock}
+Die Datei \texttt{request.csr} wird danach nicht mehr gebraucht und kann gelöscht werden. Die Root-Shell mit \texttt{exit} verlassen.
+
+\subsubsection{Zertifikate erneuern}
+\label{zertifikate-erneuern}
+Zertifikate sind nur begrenzt gültig. Wann sie ablaufen, zeigt:
+\begin{Codeblock}[title=bash]{bash}
+	sudo sh -c 'for d in /etc/ssl/fsr/*/; do
+		echo "$d: $(openssl x509 -in "$d/fullchain.pem" -noout -enddate)"
+	done'
+\end{Codeblock}
+Gauss meldet ein bald ablaufendes Zertifikat nicht von selbst; die Prüfung gehört deshalb zur regelmäßigen Wartung (\autoref{gauss-warten-zertifikate}). Rechtzeitig vorher, z.\,B. einen Monat, wird wie oben ein neuer Antrag gestellt und das neue Zertifikat eingerichtet. Dabei kann ein neuer Schlüssel erzeugt werden; dann \texttt{privkey.pem} und \texttt{fullchain.pem} erst ersetzen, wenn das neue Zertifikat vorliegt, und beide zusammen austauschen.
+
+Ein abgelaufenes Zertifikat legt den Dienst praktisch lahm: nginx läuft zwar weiter, Browser lassen die Seite aber nicht mehr öffnen. Da nginx den Browsern mitteilt, die Domain nur per HTTPS aufzurufen (HSTS), lässt sich die Warnung im Browser auch nicht wegklicken.
+
+\subsubsection{Selbstsigniertes Zertifikat zum Testen}
+\label{zertifikate-test}
+Zum Testen, z.\,B. in einer virtuellen Maschine oder falls noch keine Zertifikate des HIZ verfügbar sind, kann statt des HIZ-Zertifikats ein selbstsigniertes verwendet werden:
+\begin{Codeblock}[title=bash]{bash}
+	sudo -i
+	H=archiv.gauss.fs.uni-saarland.de
+	mkdir -p /etc/ssl/fsr/$H
+	cd /etc/ssl/fsr/$H
+	(umask 077; openssl req -x509 -nodes -days 365 \
+		-newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+		-subj "/CN=$H" -addext "subjectAltName=DNS:$H" \
+		-keyout privkey.pem -out fullchain.pem)
+	exit
+\end{Codeblock}
+Browser warnen bei einem solchen Zertifikat. Firefox auf Tesla erlaubt nur HTTPS (\autoref{tesla}).
+
+\subsubsection{Hintergrund}
+\label{zertifikate-hintergrund}
+Der Ordner \texttt{/etc/ssl/fsr} gehört \texttt{root} und ist nur für \texttt{root} lesbar (\texttt{0700}); nginx liest die Schlüssel beim Start bzw. Neuladen mit Root-Rechten. Der Ordner ist das Subvolume \texttt{@tls} der Datenplatte (\autoref{gauss-datenplatte}). Zertifikate und Schlüssel sind dadurch in den Snapshots und Backups enthalten und bleiben beim Neuaufsetzen von Gauss erhalten. Ist die Datenplatte nicht eingehängt, findet nginx keine Zertifikate; das Playbook aktiviert die Webdienste dann nicht und gibt einen Hinweis aus.
+
+Ruft jemand Gauss unter einem anderen Namen oder direkt über die IP-Adresse auf, bricht nginx die Verbindung schon beim Verbindungsaufbau ab, statt ein unpassendes Zertifikat auszuliefern. Port 80 (HTTP) ist nicht geöffnet; Adressen mit \texttt{http://} funktionieren deshalb nicht.
