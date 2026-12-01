@@ -29,7 +29,7 @@ Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Adm
 	\configitem{Root-Passwort}{(keines, Konto gesperrt)}
 \end{config}
 
-Für die Mitglieder des FSR steht das Konto \texttt{fsrphysik} zur Verfügung. Dieses besitzt ein \textbf{temporäres Home-Verzeichnis}. Dies verhindert eine versehentliche Änderung wichtiger Einstellungen und stellt sicher, dass nach jedem Abmelden persönliche Daten gelöscht werden. Es ist deshalb wichtig, dass Dateien immer auf \hyperref[gauss]{Gauss} gespeichert werden, niemals auf Tesla.
+Für die Mitglieder des FSR steht das Konto \texttt{fsrphysik} zur Verfügung. Dieses besitzt ein \textbf{temporäres Home-Verzeichnis}: Die persönlichen Ordner (Schreibtisch, Dokumente, Downloads, Bilder usw.) werden bei jedem Start von Tesla geleert, und dazwischen wird alles gelöscht, was älter als einen Tag ist. Versteckte Dateien mit den Einstellungen der Programme bleiben dagegen erhalten. Passwörter werden auf Tesla nicht gespeichert, da die KDE-Brieftasche (KWallet) abgeschaltet ist, und Firefox löscht seine Daten beim Beenden (\autoref{tesla-firefox}). Es ist deshalb wichtig, dass Dateien immer auf \hyperref[gauss]{Gauss} gespeichert werden, niemals auf Tesla.
 \notebox{Das Ansible-Playbook für Tesla erstellt diesen Benutzer automatisch und richtet das temporäre Home-Verzeichnis ein.}
 \begin{config}
 	\configitem{Vollständiger Name}{FSR Physik}

@@ -1,0 +1,25 @@
+\subsection{Dateien im Archiv veröffentlichen}
+\label{archiv-dateien}
+Die Archivwebsite \texttt{https://\allowbreak archiv.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de/} zeigt öffentlich alles, was im Ordner \texttt{webspace} liegt, z.\,B. Protokolle, Skripte oder Formulare. Um etwas zu veröffentlichen, wird es per WebDAV (\autoref{webdav-verbinden}) in \texttt{webspace} abgelegt. Es erscheint sofort auf der Website, ein weiterer Schritt ist nicht nötig. Ebenso verschwindet eine Datei sofort, wenn sie dort gelöscht oder verschoben wird.
+
+\importantbox{Alles in \texttt{webspace} kann \textbf{jeder im Internet} sehen und herunterladen, ohne Anmeldung, und Suchmaschinen nehmen es in ihre Ergebnisse auf. Interne Dateien, z.\,B. mit Namen, Adressen oder Noten von Personen, gehören nach \texttt{fsrdata}, niemals nach \texttt{webspace}.}
+
+\subsubsection{Ordner und Dateinamen}
+\label{archiv-dateien-namen}
+Die Ordner in \texttt{webspace} sind auf der Website genauso aufgebaut, und ihre Namen stehen in der Adresse, z.\,B. \texttt{archiv.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de/\allowbreak Protokolle/\allowbreak 2026/}. Deshalb:
+\begin{itemize}
+	\item Aussagekräftige Namen wählen, die auch ohne Zusammenhang verständlich sind, z.\,B. \texttt{2026-11-29\_Sitzungsprotokoll.pdf} statt \texttt{protokoll\_final2.pdf}. Ein Datum im Format \texttt{JJJJ-MM-TT} am Anfang sorgt dafür, dass die Dateien richtig sortiert werden.
+	\item Vorhandene Ordner nicht ohne Not umbenennen oder verschieben: Links auf ihre alte Adresse, z.\,B. in Mails oder auf der Website der Fachschaft, funktionieren danach nicht mehr.
+	\item Ein Menüpunkt oben auf der Website, z.\,B. \textit{Protokolle}, verweist auf einen bestimmten Ordner. Wird dieser umbenannt, führt der Menüpunkt ins Leere. Neue Menüpunkte richtet ein Administrator ein.
+\end{itemize}
+
+\subsubsection{Was nicht angezeigt wird}
+\label{archiv-dateien-versteckt}
+\begin{itemize}
+	\item Dateien und Ordner, deren Name mit einem Punkt beginnt (z.\,B. \texttt{.notizen}), sind auf der Website unsichtbar und nicht abrufbar. Dazu gehört z.\,B. \texttt{.DS\_Store}, das macOS in jedem Ordner anlegt. Die Windows-Dateien \texttt{Thumbs.db} und \texttt{desktop.ini} werden ebenfalls nicht angezeigt.
+	\item Der Ordner \texttt{Altklausuren} erscheint nicht in der Liste und ist nur mit einem Zugang erreichbar.
+	\item Ein Ordner namens \texttt{\_theme} ist auf der Website nicht erreichbar, da dieser Name für das Aussehen der Website reserviert ist.
+\end{itemize}
+Dateien werden auf der Website immer heruntergeladen und nicht im Browser geöffnet. Eine Datei \texttt{index.html} ersetzt deshalb auch nicht die Ordneransicht; eigene Webseiten lassen sich über das Archiv nicht veröffentlichen.
+
+\warningbox{Altklausuren gehören ausschließlich in den Ordner \texttt{webspace/\allowbreak Altklausuren}. Nur dort sind sie geschützt; an jeder anderen Stelle in \texttt{webspace} kann sie jeder abrufen. Der Ordner \texttt{Altklausuren} darf außerdem nicht umbenannt oder verschoben werden, sonst sind alle Klausuren darin öffentlich.}

@@ -1,0 +1,65 @@
+\subsection{Auf die Dateien des Fachschaftsrats zugreifen}
+\label{webdav-verbinden}
+Die Dateien des Fachschaftsrats liegen auf dem Server Gauss. Sie lassen sich über \textbf{WebDAV} wie ein Netzlaufwerk im Dateimanager öffnen, bearbeiten und hochladen, auf Tesla ebenso wie auf dem eigenen Rechner.
+
+\begin{config}
+	\configitem{Adresse}{https://dav.gauss.fs.uni-saarland.de/}
+	\configitem{Benutzername}{eigenes Konto}
+	\configitem{Passwort}{eigenes Passwort}
+\end{config}
+
+Jedes Mitglied bekommt ein eigenes Konto von einem Administrator. Ein vergessenes Passwort setzt ebenfalls ein Administrator neu, ändern lässt es sich nicht selbst.
+
+Nach dem Verbinden sind zwei Ordner zu sehen:
+\begin{description}
+	\item[\texttt{fsrdata}] Die internen Dateien des Fachschaftsrats. Nur Mitglieder mit Konto haben Zugriff.
+	\item[\texttt{webspace}] Der Inhalt der öffentlichen Archivwebsite. Alles, was hier liegt, kann \textbf{jeder im Internet} sehen und herunterladen, siehe \autoref{archiv-dateien}.
+\end{description}
+Neue Dateien und Ordner werden immer in einem dieser beiden Ordner angelegt. Daneben lässt sich nichts ablegen, und die beiden Ordner selbst lassen sich nicht löschen, umbenennen oder verschieben.
+
+Jeder Dateimanager kann die Dateien auf zwei Arten öffnen: \textbf{einmalig}, indem die Adresse in die Adressleiste eingegeben wird, oder \textbf{dauerhaft} als Eintrag in der Seitenleiste. Für einen schnellen Zugriff, z.\,B. an einem fremden Rechner, genügt die Adressleiste; die Verbindung endet dann spätestens mit dem Abmelden.
+
+\subsubsection{Auf Tesla und unter Linux}
+\label{webdav-verbinden-linux}
+\begin{description}
+	\item[Einmalig] Im Dateimanager \textbf{Dolphin} die Adressleiste mit \textit{Strg+L} bearbeitbar machen und Folgendes eingeben:
+	      \begin{Codeblock}[title=Adresse]{text}
+		      webdavs://dav.gauss.fs.uni-saarland.de/
+	      \end{Codeblock}
+	      Nach Benutzername und Passwort werden die Ordner angezeigt. In anderen Dateimanagern, z.\,B. Nautilus unter GNOME, lautet die Adresse \texttt{davs://\allowbreak dav.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de/}.
+	\item[Dauerhaft] In Dolphin über \textit{Netzwerk} \textrightarrow{} \textit{Netzwerkordner hinzufügen} \textrightarrow{} \textit{WebDav} (Server \texttt{dav.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de}, Port 443, verschlüsselte Verbindung). Die Verbindung erscheint danach unter \textit{Netzwerk} bzw. in der Seitenleiste.
+\end{description}
+
+\notebox{Auf Tesla teilen sich alle Mitglieder das Konto \texttt{fsrphysik}. Passwörter werden dort deshalb nie dauerhaft gespeichert: Nach dem Abmelden muss das Passwort beim nächsten Zugriff erneut eingegeben werden. Ein angelegter Netzwerkordner bleibt in der Seitenleiste erhalten.}
+
+\subsubsection{Unter Windows}
+\label{webdav-verbinden-windows}
+\begin{description}
+	\item[Einmalig] Im Explorer in die Adressleiste Folgendes eingeben:
+	      \begin{Codeblock}[title=Adresse]{text}
+		      \\dav.gauss.fs.uni-saarland.de@SSL\DavWWWRoot
+	      \end{Codeblock}
+	\item[Dauerhaft] Im Explorer über \textit{Dieser PC} \textrightarrow{} \textit{Netzlaufwerk verbinden} die Adresse \texttt{https://\allowbreak dav.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de/} eintragen. Das Laufwerk erscheint danach unter \textit{Dieser PC}.
+\end{description}
+In beiden Fällen werden anschließend Benutzername und Passwort abgefragt.
+% TODO: Unter Windows testen. Windows lädt ohne Änderung der Registry nur Dateien bis 50 MB herunter.
+
+\subsubsection{Unter macOS}
+\label{webdav-verbinden-macos}
+\begin{description}
+	\item[Einmalig] Im Finder über \textit{Gehe zu} \textrightarrow{} \textit{Mit Server verbinden} (\textit{Cmd+K}) die Adresse \texttt{https://\allowbreak dav.\allowbreak gauss.\allowbreak fs.\allowbreak uni-saarland.de/} eintragen und mit \textit{Verbinden} bestätigen. Die Verbindung bleibt bis zum Auswerfen oder Abmelden bestehen.
+	\item[Dauerhaft] Im selben Fenster die Adresse mit \textit{+} zu den bevorzugten Servern hinzufügen. Sie lässt sich dann jederzeit mit einem Klick wieder verbinden.
+\end{description}
+% TODO: Unter macOS testen.
+
+\subsubsection{Im Browser}
+\label{webdav-verbinden-browser}
+Die Adresse lässt sich auch direkt im Browser öffnen. Dort werden die Ordner als einfache Liste angezeigt, und Dateien können heruntergeladen werden. Hochladen, Umbenennen oder Löschen ist im Browser nicht möglich, dafür wird ein Dateimanager gebraucht.
+
+\subsubsection{Wenn etwas schiefgeht}
+\label{webdav-verbinden-fehler}
+\begin{description}
+	\item[Versehentlich gelöscht oder überschrieben] Der Stand jeder Nacht (03:00 Uhr) wird gesichert. Ein Administrator kann eine Datei oder einen Ordner von dort zurückholen. Änderungen seit der letzten Sicherung gehen dabei verloren, deshalb sollte man sich möglichst bald melden.
+	\item[Datei zu groß] Dateien können höchstens 4\,GB groß sein.
+	\item[Anmeldung schlägt fehl] Benutzername und Passwort prüfen. Funktioniert es weiterhin nicht, wendet man sich an einen Administrator.
+\end{description}
