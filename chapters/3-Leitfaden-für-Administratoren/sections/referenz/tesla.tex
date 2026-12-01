@@ -60,3 +60,36 @@ Tesla hat eine einzige Festplatte, eine SSD mit 128\,GB (derzeit \texttt{/dev/sd
 	\configitem{Typische Nutzung}{standard}
 	\configitem{Boot-Flag}{aus}
 \end{config}
+
+\subsubsection{Firewall}
+\label{tesla-firewall}
+Tesla verwendet dieselbe Firewall mit \texttt{nftables} wie Gauss (\autoref{gauss-firewall}), allerdings ohne offene Ports: Von außen kann keine Verbindung zu Tesla aufgebaut werden, auch nicht per SSH. Tesla wird deshalb direkt am Rechner eingerichtet und verwaltet (\autoref{einrichten-tesla}). Ausgehende Verbindungen, z.\,B. zum Surfen oder zum Drucker, sind uneingeschränkt möglich.
+
+\begin{config}
+	\configitem{Erlaubt (TCP)}{(keine)}
+	\configitem{Immer erlaubt}{Antworten auf eigene Verbindungen, ICMP, Loopback}
+	\configitem{Ausgehend}{alles erlaubt}
+	\configitem{Konfiguration}{/etc/nftables.conf, /etc/nftables.conf.d/}
+\end{config}
+
+Soll später doch ein Port geöffnet werden, wird er in \texttt{inventory/\allowbreak host\_vars/\allowbreak tesla.yml} in der Variable \texttt{firewall\_\allowbreak allowed\_\allowbreak tcp\_\allowbreak ports} eingetragen und das Playbook ausgeführt.
+
+\subsubsection{Firefox}
+\label{tesla-firefox}
+Da sich alle Mitglieder das Konto \texttt{fsrphysik} teilen, ist Firefox über systemweite Richtlinien so eingestellt, dass keine persönlichen Daten zurückbleiben. Die Richtlinien gelten für alle Konten und lassen sich in Firefox nicht ändern.
+
+\begin{config}
+	\configitem{Richtlinien}{/etc/firefox/policies/policies.json}
+	\configitem{Im Repository}{roles/kde/files/firefox-policies.json}
+	\configitem{Kontrolle}{about:policies}
+\end{config}
+
+\begin{description}
+	\item[Beim Beenden gelöscht] Verlauf, Cookies, Cache, Downloads-Liste, Formulardaten, Sitzungen und Website-Einstellungen. Wer Firefox schließt, ist überall abgemeldet.
+	\item[Nicht gespeichert] Passwörter, Adressen, Zahlungsdaten und Formulareingaben. Firefox bietet das Speichern gar nicht erst an, und gespeicherte Passwörter lassen sich nicht anzeigen.
+	\item[Nur HTTPS] Seiten werden nur per HTTPS geladen. Unterstützt eine Seite das nicht, erscheint eine Warnung, die man für diese Seite wegklicken kann. Bei einem nicht vertrauenswürdigen Zertifikat erscheint dieselbe Warnung, sofern die Adresse ohne \texttt{https://} eingegeben wurde (\autoref{zertifikate-test}).
+	\item[Abgeschaltet] Firefox-Konto und Synchronisation, Übersetzung von Webseiten, Telemetrie und Studien, Frage nach dem Standardbrowser, Ändern des Desktop-Hintergrunds über Firefox.
+	\item[Voreingestellt] Startseite und Suchmaschine Startpage, Lesezeichenleiste immer sichtbar mit dem Ordner \enquote{FSR Physik} (Fachschafts-Mail).
+\end{description}
+
+Änderungen werden in der Datei im Repository vorgenommen und mit dem Playbook für Tesla übertragen; sie gelten nach einem Neustart von Firefox. Unter \texttt{about:policies} zeigt Firefox, welche Richtlinien aktiv sind und ob die Datei Fehler enthält. Welche Richtlinien es gibt, beschreibt Mozilla unter \url{https://mozilla.github.io/policy-templates/}.
