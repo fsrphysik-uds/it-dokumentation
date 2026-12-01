@@ -55,6 +55,10 @@
 \fsr@fixawesomebox{cautionbox}
 \fsr@fixawesomebox{importantbox}
 
+% Lange, nicht trennbare Wörter (Pfade, Befehle in \texttt) ragen sonst über den Rand. Erlaubt nur in
+% solchen Absätzen etwas mehr Wortabstand, alle anderen bleiben unverändert.
+\setlength{\emergencystretch}{2em}
+
 % Kommando um schöne Codeblöcke zu erzeugen
 \tcbuselibrary{minted, skins, breakable}
 

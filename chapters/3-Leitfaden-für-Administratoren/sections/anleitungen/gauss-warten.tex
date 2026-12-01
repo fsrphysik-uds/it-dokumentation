@@ -3,14 +3,16 @@
 Diese Anleitung beschreibt wiederkehrende Aufgaben um die Funktionalität des Servers \textit{Gauss} zu gewährleisten. Dazu gehören zum Beispiel das Prüfen der Festplatten, der Zertifikate und Updates. Alle Befehle werden per SSH auf Gauss mit dem Admin-Konto ausgeführt.
 % TODO: Abschnitt zu Updates ergänzen.
 
-\subsubsection{Backups und Plattenprüfung kontrollieren}
+\subsubsection{Backups, Plattenprüfung und Timer kontrollieren}
 \label{gauss-warten-status}
-Fehler bei Backups und Plattenprüfung werden nicht automatisch gemeldet. Deshalb sollte regelmäßig, z.\,B. einmal pro Woche, Folgendes geprüft werden:
+Fehler bei Backups, Plattenprüfung und den übrigen regelmäßigen Aufgaben werden nicht automatisch gemeldet. Deshalb sollte regelmäßig, z.\,B. einmal pro Woche, Folgendes geprüft werden:
 \begin{Codeblock}[title=bash]{bash}
 	# Fehlgeschlagene Dienste anzeigen (sollte leer sein)
 	systemctl --failed
 	# Wann liefen Backup und Plattenprüfung zuletzt, wann laufen sie wieder?
 	systemctl list-timers 'btrbk*' 'btrfs-scrub*'
+	# Laufen die Timer der Webdienste (alte Logs und abgelaufene Zugänge löschen)?
+	systemctl list-timers 'fsr-*'
 	# Ausgabe der letzten Backups
 	journalctl -u btrbk.service -n 50
 	# Ausgabe der letzten Plattenprüfungen
@@ -22,6 +24,7 @@ Fehler bei Backups und Plattenprüfung werden nicht automatisch gemeldet. Deshal
 \begin{description}
 	\item[Backup fehlgeschlagen] Steht im Protokoll von btrbk \texttt{Target "/mnt/backup/gauss" aborted}, war die Backup-Platte nicht erreichbar. Mit \texttt{lsblk -o NAME,LABEL} prüfen, ob die Platte mit dem Label \texttt{GAUSS-BACKUP} angeschlossen ist, und anschließend ein Backup von Hand starten (\autoref{gauss-warten-backup}). Solange Backups fehlschlagen, werden keine alten Snapshots gelöscht und die Datenplatte füllt sich.
 	\item[Fehler bei der Plattenprüfung] Bei einer gesunden Platte endet die Ausgabe des Scrubs mit \texttt{Error summary: no errors found}. Werden Fehler gemeldet, ist die betroffene Platte vermutlich defekt und sollte ersetzt werden, siehe \autoref{datenplatte-einrichten} und \autoref{daten-wiederherstellen-backup}.
+	\item[Timer fehlt] \texttt{fsr-\allowbreak nginx-\allowbreak log-\allowbreak cleanup.timer} und \texttt{fsr-\allowbreak exam-\allowbreak access-\allowbreak cleanup.timer} müssen beide mit einem Zeitpunkt in der Spalte \texttt{NEXT} aufgeführt sein. Fehlt einer, wird das \hyperref[einrichten-gauss]{Playbook für Gauss} erneut ausgeführt.
 \end{description}
 
 \subsubsection{Ablaufdatum der Zertifikate prüfen}
@@ -33,6 +36,38 @@ Die Zertifikate der Webdienste gelten nur wenige Monate, und Gauss meldet nicht,
 	done'
 \end{Codeblock}
 Läuft ein Zertifikat in weniger als einem Monat ab, wird es wie in \autoref{zertifikate-erneuern} erneuert. Ist es bereits abgelaufen, lässt sich der Dienst in Browsern nicht mehr öffnen.
+
+\subsubsection{nginx-Logs}
+\label{gauss-warten-logs}
+nginx protokolliert jeden Zugriff auf die Webdienste mit IP-Adresse, Zeitpunkt und abgerufener Adresse in \texttt{/var/\allowbreak log/\allowbreak nginx/\allowbreak access.log}, Fehler in \texttt{error.log}. Die Logs werden täglich rotiert (\texttt{access.log.1}, \texttt{access.log.2.gz}, \dots) und spätestens nach 7 Tagen gelöscht, da sie personenbezogene Daten enthalten. Diese Frist steht in der Datenschutzerklärung der Universität, auf die die Archivwebsite verweist; sie darf deshalb nicht verlängert werden, ohne die Erklärung anzupassen.
+\begin{Codeblock}[title=bash]{bash}
+	# Zugriffe laufend mitlesen (Strg+C beendet)
+	sudo tail -f /var/log/nginx/access.log
+	# Letzte Fehler
+	sudo tail -n 50 /var/log/nginx/error.log
+	# Alle vorhandenen Zugriffe, auch aus den rotierten Dateien
+	sudo zcat -f /var/log/nginx/access.log* | less
+\end{Codeblock}
+
+\minisec{Löschung prüfen}
+Rotiert werden die Logs von logrotate, das zu Debian gehört. Gelöscht werden sie stündlich vom Timer \texttt{fsr-\allowbreak nginx-\allowbreak log-\allowbreak cleanup.timer}, und zwar jede rotierte Datei, deren letzter Eintrag so alt ist, dass ihr ältester Eintrag sonst die 7 Tage überschreiten würde. Ob das funktioniert, sollte nach der Einrichtung und danach gelegentlich geprüft werden:
+\begin{Codeblock}[title=bash]{bash}
+	# Läuft der Timer, wann lief er zuletzt?
+	systemctl list-timers fsr-nginx-log-cleanup.timer
+	# Was wurde gelöscht, gab es Fehler?
+	journalctl -u fsr-nginx-log-cleanup.service
+	# Vorhandene Logs mit Änderungszeit
+	sudo ls -l --time-style=long-iso /var/log/nginx/
+	# Ältester vorhandener Eintrag (darf höchstens 7 Tage alt sein)
+	sudo sh -c 'zcat -f "$(ls -tr /var/log/nginx/access.log* | head -n 1)" | head -n 1'
+\end{Codeblock}
+Läuft Gauss noch keine 7 Tage, lässt sich die Löschung mit einer künstlich gealterten Datei testen. Nach dem Start des Dienstes muss sie verschwunden sein, der letzte Befehl meldet dann \enquote{Datei oder Verzeichnis nicht gefunden}:
+\begin{Codeblock}[title=bash]{bash}
+	sudo touch -d '8 days ago' /var/log/nginx/test.log.9
+	sudo systemctl start fsr-nginx-log-cleanup.service
+	ls /var/log/nginx/test.log.9
+\end{Codeblock}
+Die Frist legt die Variable \texttt{nginx\_\allowbreak log\_\allowbreak max\_\allowbreak days} der Ansible-Rolle \texttt{nginx} fest. Die Datei \texttt{/etc/\allowbreak logrotate.d/\allowbreak nginx} von Debian bleibt bewusst unverändert, denn eine geänderte Datei aus einem Paket kann automatische Updates von nginx blockieren.
 
 \subsubsection{Backup von Hand starten}
 \label{gauss-warten-backup}
