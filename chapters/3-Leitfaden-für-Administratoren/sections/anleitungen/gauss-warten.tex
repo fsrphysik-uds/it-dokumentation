@@ -69,6 +69,22 @@ Läuft Gauss noch keine 7 Tage, lässt sich die Löschung mit einer künstlich g
 \end{Codeblock}
 Die Frist legt die Variable \texttt{nginx\_\allowbreak log\_\allowbreak max\_\allowbreak days} der Ansible-Rolle \texttt{nginx} fest. Die Datei \texttt{/etc/\allowbreak logrotate.d/\allowbreak nginx} von Debian bleibt bewusst unverändert, denn eine geänderte Datei aus einem Paket kann automatische Updates von nginx blockieren.
 
+\subsubsection{Gesperrte Adressen}
+\label{gauss-warten-fail2ban}
+Wer sich wiederholt falsch anmeldet, wird von fail2ban für eine Weile gesperrt (\autoref{gauss-fail2ban}). Kommt ein Mitglied plötzlich nicht mehr an WebDAV oder die Archivwebsite, kann das der Grund sein.
+\begin{Codeblock}[title=bash]{bash}
+	# Übersicht: aktive Überwachungen und Zahl der Sperren
+	sudo fail2ban-client status
+	# Gesperrte Adressen von WebDAV und Altklausuren bzw. SSH
+	sudo fail2ban-client status nginx-http-auth
+	sudo fail2ban-client status sshd
+	# Eine Adresse entsperren (in allen Überwachungen)
+	sudo fail2ban-client unban 203.0.113.7
+	# Letzte Sperren und Entsperrungen
+	sudo tail -n 50 /var/log/fsr-fail2ban.log
+\end{Codeblock}
+Hat sich ein Administrator selbst per SSH ausgesperrt, läuft die erste Sperre nach einer Stunde ab. Alternativ wird die Adresse am Gerät selbst entsperrt.
+
 \subsubsection{Backup von Hand starten}
 \label{gauss-warten-backup}
 Ein Backup kann jederzeit von Hand gestartet werden, z.\,B. vor größeren Änderungen:

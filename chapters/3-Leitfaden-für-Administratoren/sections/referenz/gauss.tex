@@ -33,6 +33,28 @@ Eingehende Verbindungen filtert eine Firewall mit \texttt{nftables}. Alles, was 
 
 Die Variable mit den erlaubten Ports steht in den Einstellungen von Gauss im Playbook (\texttt{host\_vars/\allowbreak gauss.yml}). Port 80 (HTTP) ist bewusst geschlossen: Alle Webdienste sind nur per HTTPS erreichbar, eine Umleitung von HTTP auf HTTPS gibt es nicht. Das Playbook prüft die Regeln bei jedem Lauf mit \texttt{nft -c}, bevor sie geladen werden. Die aktiven Regeln zeigt \texttt{sudo nft list ruleset}.
 
+\subsubsection{Sperren nach Fehlversuchen (fail2ban)}
+\label{gauss-fail2ban}
+Das Programm \textbf{fail2ban} sperrt IP-Adressen, von denen wiederholt falsche Anmeldungen kommen. Es überwacht zwei Stellen:
+\begin{description}
+	\item[\texttt{sshd}] Fehlgeschlagene SSH-Anmeldungen, gelesen aus dem Journal. Gesperrt wird Port 22.
+	\item[\texttt{nginx-http-auth}] Falsche Benutzernamen oder Passwörter bei WebDAV und bei den Altklausuren, gelesen aus \texttt{/var/\allowbreak log/\allowbreak nginx/\allowbreak error.log}. Ein Aufruf ohne Zugangsdaten zählt nicht. Gesperrt werden HTTP und HTTPS, also alle Webdienste.
+\end{description}
+
+\begin{config}
+	\configitem{Gesperrt nach}{5 Fehlversuchen in 10 Minuten}
+	\configitem{Erste Sperre}{1 Stunde}
+	\configitem{Wiederholte Sperren}{jeweils länger, höchstens 1 Woche}
+	\configitem{Nie gesperrt}{Gauss selbst}
+	\configitem{Konfiguration}{/etc/fail2ban/jail.d/fsr.local}
+	\configitem{Log}{/var/log/fsr-fail2ban.log}
+	\configitem{Einstellungen}{roles/fail2ban/defaults/main.yml}
+\end{config}
+
+Gesperrt wird über eine eigene Tabelle in nftables, unabhängig von der Firewall (\autoref{gauss-firewall}). Beim Neuladen der Firewall bleiben die Sperren erhalten. Nach \texttt{systemctl restart nftables} sind sie dagegen weg, bis fail2ban mit \texttt{sudo systemctl restart fail2ban} neu gestartet wird.
+
+Auch fail2ban speichert IP-Adressen, im eigenen Log und in einer Datenbank mit früheren Sperren. Beides wird wie die Logs von nginx nach höchstens 7 Tagen gelöscht: Das Log wird täglich rotiert und nur wenige Tage aufbewahrt (\texttt{/etc/\allowbreak logrotate.d/\allowbreak fsr-fail2ban}), die Datenbank löscht ältere Einträge selbst. Deshalb merkt sich fail2ban frühere Sperren für die Verlängerung nur 7 Tage. Das Standard-Log von Debian (\texttt{/var/log/fail2ban.log}) wird nicht verwendet, da Debian es 4 Wochen aufhebt.
+
 \subsubsection{Benutzerkonten}
 \label{gauss-benutzer}
 Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Admin-Konto über \texttt{sudo} erledigt. Das Admin-Konto hat ein eigenes Passwort, das sich von dem auf Tesla unterscheidet. Es wird vom jeweils aktuellen Administrator bei der Übernahme selbst festgelegt.
