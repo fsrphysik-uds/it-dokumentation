@@ -22,15 +22,37 @@ Im Netz von Oppenheimer gibt es keinen DHCP-Server, die Adresse ist daher fest e
 
 \subsubsection{Benutzerkonten}
 \label{oppenheimer-benutzer}
-% TODO: Konto fsrphysik ergänzen, sobald es mit Ansible eingerichtet wird.
 Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Admin-Konto über \texttt{sudo} erledigt. Das Passwort des Admin-Kontos legt der jeweils aktuelle Administrator bei der Übernahme selbst fest.
 
 \begin{config}
 	\configitem{Vollständiger Name}{Fachschaftsrat Admin}
 	\configitem{Benutzername}{adminfsr}
 	\configitem{Passwort}{Aktuelles Admin-Passwort}
+	\configitem{Shell}{fish}
 	\configitem{Root-Passwort}{(keines, Konto gesperrt)}
 \end{config}
+
+% TODO: KDE-Brieftasche (KWallet) und Firefox ergänzen, sobald sie eingerichtet sind.
+Für die Mitglieder des FSR steht das Konto \texttt{fsrphysik} zur Verfügung. Dieses besitzt ein \textbf{temporäres Home-Verzeichnis}: Es liegt nur im Arbeitsspeicher und ist nach jedem Neustart von Oppenheimer leer. Dabei geht alles verloren, was im Home gespeichert war, also Dateien, Browserdaten und Einstellungen der Programme. Die Einstellungen des FSR sind deshalb systemweit festgelegt und gelten nach jedem Neustart wieder. Es ist wichtig, dass Dateien immer auf Gauss gespeichert werden, niemals auf Oppenheimer.
+
+\begin{config}
+	\configitem{Vollständiger Name}{Fachschaftsrat Physik}
+	\configitem{Benutzername}{fsrphysik}
+	\configitem{Passwort}{Aktuelles Passwort des FSR}
+	\configitem{Shell}{fish}
+	\configitem{Home-Verzeichnis}{/home/fsrphysik, tmpfs mit höchstens 2 GiB}
+\end{config}
+
+Das Ansible-Playbook legt das Konto ohne Passwort an. Bis ein Passwort vergeben ist, ist keine Anmeldung möglich. Das Passwort setzt der Administrator nach der Einrichtung von Hand. Auf demselben Weg wird es geändert oder zurückgesetzt, z.\,B. wenn ein Mitglied es geändert hat:
+\begin{Codeblock}[title=bash]{bash}
+	sudo passwd fsrphysik
+\end{Codeblock}
+
+Das temporäre Home-Verzeichnis wird über folgenden Eintrag in \texttt{/etc/fstab} eingehängt. Die Optionen \texttt{nosuid} und \texttt{nodev} verhindern, dass dort abgelegte Dateien erhöhte Rechte erhalten oder als Gerätedateien genutzt werden.
+\begin{Codeblock}[title=/etc/fstab]{text}
+	tmpfs /home/fsrphysik tmpfs size=2G,mode=0700,uid=fsrphysik,gid=fsrphysik,nosuid,nodev 0 0
+\end{Codeblock}
+Ob das Home-Verzeichnis eingehängt ist, zeigt \texttt{findmnt /home/fsrphysik}.
 
 \subsubsection{Festplatte und Partitionen}
 \label{oppenheimer-partitionen}
