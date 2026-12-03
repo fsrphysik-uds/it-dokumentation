@@ -8,6 +8,7 @@ build/
 *.blg
 *.fdb_latexmk
 *.fls
+*.listing
 *.lof
 *.log
 *.lot
@@ -20,6 +21,9 @@ build/
 *.snm
 *.vrb
 *.xdv
+
+# Minted aux dir
+_minted/
 
 # Kompillierte PDF
 *.pdf

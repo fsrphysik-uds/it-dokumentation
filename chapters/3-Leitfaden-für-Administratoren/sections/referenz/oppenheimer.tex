@@ -1,0 +1,65 @@
+\subsection{Arbeitsrechner: Oppenheimer}
+\label{oppenheimer}
+% TODO: Übersicht vervollständigen.
+Der Computer \texttt{oppenheimer} dient als Arbeitsrechner des Fachschaftsrats. Hier können die Mitglieder allen alltäglichen Arbeiten nachkommen, wie z.\,B. dem Schreiben von Sitzungsprotokollen.
+
+Auf Oppenheimer läuft Debian Forky. Bei der \hyperref[grundsystem-installieren]{Installation} wird nur das Grundsystem eingerichtet, alle weitere Software und Konfiguration wird anschließend mit einem Ansible-Playbook eingerichtet, das lokal auf Oppenheimer ausgeführt wird.
+
+\notebox{Zum Zeitpunkt dieser Dokumentation ist Forky noch die Testversion von Debian (\textit{Testing}). Die Paketquellen verweisen auf den Namen \texttt{forky} und nicht auf \texttt{testing}. Nach der Veröffentlichung von Forky als stabile Version bleibt Oppenheimer deshalb bei Forky und wechselt nicht auf die nächste Testversion.}
+
+\subsubsection{Netzwerk}
+\label{oppenheimer-netzwerk}
+Im Netz von Oppenheimer gibt es keinen DHCP-Server, die Adresse ist daher fest eingestellt. Als DNS-Server werden die der Universität verwendet.
+
+\begin{config}
+	\configitem{Rechnername}{oppenheimer}
+	\configitem{Domain-Name}{(keiner)}
+	\configitem{IP-Adresse}{134.96.1.75}
+	\configitem{Netzmaske}{255.255.255.248}
+	\configitem{Gateway}{134.96.1.73}
+	\configitem{DNS-Server}{134.96.7.100 134.96.7.99 134.96.7.5}
+\end{config}
+
+\subsubsection{Benutzerkonten}
+\label{oppenheimer-benutzer}
+% TODO: Konto fsrphysik ergänzen, sobald es mit Ansible eingerichtet wird.
+Das Konto \texttt{root} ist gesperrt. Administrative Aufgaben werden mit dem Admin-Konto über \texttt{sudo} erledigt. Das Passwort des Admin-Kontos legt der jeweils aktuelle Administrator bei der Übernahme selbst fest.
+
+\begin{config}
+	\configitem{Vollständiger Name}{Fachschaftsrat Admin}
+	\configitem{Benutzername}{adminfsr}
+	\configitem{Passwort}{Aktuelles Admin-Passwort}
+	\configitem{Root-Passwort}{(keines, Konto gesperrt)}
+\end{config}
+
+\subsubsection{Festplatte und Partitionen}
+\label{oppenheimer-partitionen}
+Oppenheimer hat eine einzige Festplatte, eine SSD mit 128\,GB (derzeit \texttt{/dev/sda}). Sie ist mit einer GPT-Partitionstabelle für den Start über UEFI partitioniert. Es gibt keine Swap-Partition, stattdessen wird eine Swap-Datei verwendet.
+
+\minisec{1. Partition: EFI-Systempartition}
+\begin{config}
+	\configitem{Größe}{1 GiB}
+	\configitem{Position}{Anfang}
+	\configitem{Benutzen als}{EFI-System-Partition}
+	\configitem{Boot-Flag}{ein}
+\end{config}
+
+\minisec{2. Partition: Systempartition}
+\begin{config}
+	\configitem{Größe}{100\,\% (restlicher Platz)}
+	\configitem{Benutzen als}{Ext4-Journaling-Dateisystem}
+	\configitem{Einbindungspunkt}{/}
+	\configitem{Einbindungsoptionen}{defaults}
+	\configitem{Name}{DEBIAN}
+	\configitem{Reservierte Blöcke}{5\,\%}
+	\configitem{Typische Nutzung}{standard}
+	\configitem{Boot-Flag}{aus}
+\end{config}
+
+\minisec{Swap-Datei}
+Die Swap-Datei wird nach der Installation von Hand angelegt, siehe \autoref{grundsystem-installieren-swap}.
+\begin{config}
+	\configitem{Pfad}{/swapfile}
+	\configitem{Größe}{4 GiB}
+	\configitem{Eintrag in /etc/fstab}{/swapfile none swap defaults 0 0}
+\end{config}

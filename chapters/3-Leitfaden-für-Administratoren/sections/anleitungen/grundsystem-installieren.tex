@@ -1,0 +1,145 @@
+\subsection{Installieren des Grundsystems}
+\label{grundsystem-installieren}
+% TODO Gauss: "Server Gauss" wieder mit \hyperref[gauss]{...} verlinken.
+% TODO: Verweis auf die Einrichtung der Systeme ergänzen, sobald der Abschnitt existiert.
+Diese Anleitung beschreibt, wie Debian auf dem \hyperref[oppenheimer]{Arbeitsrechner Oppenheimer} oder dem Server Gauss neu installiert wird, z.\,B. nach einem Festplattenausfall oder wenn das System nicht mehr zu retten ist. Eingerichtet wird nur das Grundsystem. Alle weitere Software und Konfiguration wird anschließend mit dem Ansible-Playbook eingerichtet.
+
+Der Ablauf ist für beide Rechner gleich. Die einzustellenden Werte stehen in der Referenz des jeweiligen Rechners, Abweichungen zwischen den Rechnern sind an den betreffenden Schritten angegeben.
+
+\warningbox{Bei der Installation werden alle Daten auf der Systemplatte des Rechners gelöscht. Daten, die noch gebraucht werden, müssen vorher gesichert werden.}
+
+\subsubsection{Vorbereiten des Installationsmediums}
+\label{grundsystem-installieren-medium}
+\begin{enumerate}
+	\item Das aktuelle Installationsabbild (\texttt{netinst}, \texttt{amd64}) herunterladen:
+	      \begin{description}
+		      \item[Oppenheimer] \textbf{Debian Forky}. Zum Zeitpunkt dieser Dokumentation ist Forky noch die Testversion von Debian (\textit{Testing}). Dafür gibt es auf der Debian-Website kein reguläres Abbild, es wird aus den \href{https://cdimage.debian.org/cdimage/weekly-builds/amd64/iso-cd/}{wöchentlichen Builds} von Debian heruntergeladen. Nach der Veröffentlichung von Forky als stabile Version wird stattdessen das reguläre Abbild von Forky von der \href{https://www.debian.org/download}{Debian-Website} verwendet.
+		      \item[Gauss] \textbf{Debian Stable} von der \href{https://www.debian.org/download}{Debian-Website}.
+	      \end{description}
+	\item Das Abbild auf einen USB-Stick schreiben, z.\,B. unter Linux mit dem folgenden Befehl. Dabei wird der gesamte Inhalt des Sticks gelöscht.
+	      \begin{Codeblock}{bash}
+		      sudo dd if=debian-XX.X.X-amd64-netinst.iso of=/dev/sdX bs=4M status=progress oflag=sync
+	      \end{Codeblock}
+	      Im Befehl den Dateinamen nach \texttt{if=} durch den der heruntergeladenen Datei und \texttt{/dev/sdX} durch den USB-Stick ersetzen. Welcher Gerätename zum USB-Stick gehört, zeigt der Befehl \texttt{lsblk}. Unter Windows kann stattdessen z.\,B. Rufus verwendet werden.
+\end{enumerate}
+
+\subsubsection{Starten des Installers}
+\label{grundsystem-installieren-starten}
+\begin{enumerate}
+	% TODO: Tasten für das Boot-Menü von Oppenheimer und Gauss ergänzen.
+	\item Den USB-Stick an den Rechner anschließen, den Rechner einschalten und im Boot-Menü den USB-Stick auswählen.
+	\item Prüfen, dass das Menü des Installers \textit{Debian GNU/Linux UEFI Installer menu} heißt. Fehlt \textit{UEFI}, wurde der Stick im BIOS-Modus gestartet und die Installation funktioniert mit der vorgesehenen Partitionierung nicht. In diesem Fall neu starten und im Boot-Menü den Eintrag des Sticks mit \textit{UEFI} wählen.
+	\item \textit{Install} auswählen, nicht \textit{Graphical install}.
+\end{enumerate}
+
+\notebox{Im Installer wird mit den Pfeiltasten ausgewählt, mit der Leertaste an- und abgehakt und mit \texttt{Enter} bestätigt. Mit \texttt{Tab} wird zwischen Liste und Schaltflächen gewechselt, \textit{Zurück} führt zum vorherigen Dialog.}
+
+\subsubsection{Sprache, Netzwerk und Benutzer}
+\label{grundsystem-installieren-grundeinstellungen}
+% TODO Gauss: Verweise auf die Netzwerkkonfiguration und die Benutzerkonten von Gauss wieder verlinken.
+\begin{enumerate}
+	\item \textit{Select a language}: \textit{German -- Deutsch}.
+	\item \textit{Wählen Sie Ihren Standort aus}: \textit{Deutschland}.
+	\item \textit{Tastatur konfigurieren}: \textit{Deutsch}.
+	\item Hat der Rechner mehrere Netzwerkschnittstellen, fragt der Installer nach der primären. Dort die Schnittstelle auswählen, an der das Netzwerkkabel steckt.
+	\item Der Installer versucht, das Netzwerk automatisch einzurichten. Da es im Netz der Rechner keinen DHCP-Server gibt, schlägt das nach einer Weile fehl. Die Meldung \textit{Netzwerk-Autokonfiguration fehlgeschlagen} mit \textit{Weiter} bestätigen. Der Versuch kann auch mit \textit{Abbrechen} abgekürzt werden.
+	\item \textit{Netzwerk einrichten}: \textit{Netzwerk manuell einrichten}.
+	\item Nacheinander \textit{IP-Adresse}, \textit{Netzmaske}, \textit{Gateway} und die \textit{Adressen der DNS-Server} aus der Netzwerkkonfiguration von \hyperref[oppenheimer-netzwerk]{Oppenheimer} bzw. Gauss eintragen. Die DNS-Server werden durch Leerzeichen getrennt in dasselbe Feld eingetragen. Die Zusammenfassung mit \textit{Ja} bestätigen.
+	\item \textit{Rechnername} und \textit{Domain-Name} ebenfalls aus der Netzwerkkonfiguration übernehmen. Hat der Rechner keinen Domain-Namen, das Feld leer lassen.
+	\item \textit{Root-Passwort} leer lassen und auch die Bestätigung leer lassen. Dadurch wird das Konto \texttt{root} gesperrt, und das im nächsten Schritt angelegte Konto erhält Administratorrechte über \texttt{sudo}.
+	\item Das Admin-Konto anlegen: \textit{Vollständiger Name} und \textit{Benutzername} des Admin-Kontos aus den Benutzerkonten von \hyperref[oppenheimer-benutzer]{Oppenheimer} bzw. Gauss übernehmen und das aktuelle Admin-Passwort des Rechners zweimal eingeben.
+\end{enumerate}
+
+\subsubsection{Partitionieren der Systemplatte}
+\label{grundsystem-installieren-partitionieren}
+% TODO Gauss: Verweis auf die Partitionen von Gauss wieder verlinken.
+Die Systemplatte wird manuell partitioniert, weil die geführte Partitionierung eine Swap-Partition anlegt. Auf beiden Rechnern wird stattdessen eine Swap-Datei verwendet, die nach der Installation angelegt wird (\autoref{grundsystem-installieren-swap}). Welche Festplatte die Systemplatte ist und welche Werte einzustellen sind, steht bei den Partitionen von \hyperref[oppenheimer-partitionen]{Oppenheimer} bzw. Gauss.
+
+% TODO Gauss: Hinweis zur Datenplatte an ZFS anpassen und wieder einfügen. Alter Stand:
+% \importantbox{Auf Gauss liegen die persistenten Daten aller Dienste auf der \hyperref[gauss-partitionen]{Datenplatte}. Sie darf im Installer weder ausgewählt noch verändert werden. System- und Datenplatte sind beide NVMe-SSDs und werden an ihrer Größe unterschieden: Die Systemplatte hat 128\,GB, die Datenplatte 1\,TB. Welcher Gerätename (\texttt{nvme0n1} oder \texttt{nvme1n1}) zu welcher Platte gehört, kann sich ändern und wird deshalb jedes Mal anhand der Größe geprüft. Die externe Backup-Platte wird vor der Installation abgezogen, damit sie nicht versehentlich verändert wird.}
+
+\begin{enumerate}
+	\item \textit{Partitionierungsmethode}: \textit{Manuell}.
+	\item In der Übersicht die Systemplatte selbst auswählen, nicht eine ihrer Partitionen.
+	\item \textit{Neue leere Partitionstabelle auf diesem Gerät erstellen?}: \textit{Ja}.
+	\item Für die erste Partition:
+	      \begin{enumerate}
+		      \item Den neuen Eintrag \textit{FREIER SPEICHER} auswählen und \textit{Eine neue Partition erstellen} wählen.
+		      \item Als Größe \texttt{1 GiB} eintragen und als Position \textit{Anfang} wählen.
+		      \item \textit{Name} der Partition ist \textit{BOOT}
+		      \item \textit{Benutzen als} auf \textit{EFI-System-Partition} stellen.
+		      \item Die \textit{Boot-Flag} auf \textit{Ein} stellen
+		      \item \textit{Anlegen der Partition beenden}.
+	      \end{enumerate}
+	\item Für die zweite Partition:
+	      \begin{enumerate}
+		      \item Wieder \textit{FREIER SPEICHER} auf der Systemplatte auswählen und \textit{Eine neue Partition erstellen} wählen.
+		      \item Als Größe \texttt{100\%} eintragen. Da die Partition den restlichen Platz belegt, wird nicht nach der Position gefragt.
+		      \item Die Einstellungen der Systempartition prüfen und anpassen. Gegenüber den Vorgaben muss in der Regel nur der \textit{Name} auf \texttt{DEBIAN} gesetzt werden.
+		      \item \textit{Anlegen der Partition beenden}.
+	      \end{enumerate}
+	% TODO Gauss: an ZFS anpassen und wieder einfügen. Alter Stand:
+	% \item Bei Gauss prüfen, dass die Datenplatte in der Übersicht unverändert ist.
+	\item \textit{Partitionierung beenden und Änderungen übernehmen}.
+	\item Der Installer weist darauf hin, dass keine Swap-Partition angelegt wurde. Die Frage, ob zum Partitionierungsmenü zurückgekehrt werden soll, mit \textit{Nein} beantworten.
+	\item \textit{Änderungen auf die Festplatten schreiben?}: Prüfen, dass nur Partitionen der Systemplatte aufgelistet sind, dann \textit{Ja}.
+\end{enumerate}
+
+Anschließend installiert der Installer das Grundsystem. Das dauert einige Minuten.
+
+\subsubsection{Paketverwaltung und Softwareauswahl}
+\label{grundsystem-installieren-software}
+\begin{enumerate}
+	\item \textit{Weiteres Installationsmedium einlesen?}: \textit{Nein}.
+	\item \textit{Land des Debian-Archiv-Spiegelservers}: \textit{Deutschland}.
+	\item \textit{Debian-Archiv-Spiegelserver}: \texttt{deb.debian.org}.
+	\item \textit{HTTP-Proxy-Daten}: leer lassen.
+	\item \textit{An der Paketverwendungserfassung teilnehmen?}: \textit{Nein}.
+	\item \textit{Softwareauswahl}: Die vorausgewählten Einträge \textit{Debian desktop environment} und \textit{GNOME} abwählen. Eine Desktop-Umgebung wird, falls benötigt, später mit dem Ansible-Playbook eingerichtet. Anschließend anhaken:
+	      \begin{description}
+		      \item[Oppenheimer] nur \textit{Standard-Systemwerkzeuge}.
+		      \item[Gauss] \textit{SSH server} und \textit{Standard-Systemwerkzeuge}. Der SSH-Server wird gebraucht, weil das Ansible-Playbook von einem anderen Rechner aus per SSH ausgeführt wird und Gauss später nicht mehr mit Monitoren, Maus und Tastatur verbunden ist.
+	      \end{description}
+\end{enumerate}
+
+\subsubsection{Abschließen der Installation}
+\label{grundsystem-installieren-abschliessen}
+\begin{enumerate}
+	\item Der Bootloader GRUB wird automatisch installiert. Fragt der Installer, ob GRUB zusätzlich in den Pfad für Wechselmedien installiert werden soll, mit \textit{Nein} antworten.
+	\item Bei \textit{Installation abgeschlossen} den USB-Stick abziehen und mit \textit{Weiter} neu starten.
+	\item Nach dem Neustart mit dem Admin-Konto anmelden und prüfen, dass der Rechner ins Internet kommt, z.\,B. mit \texttt{ping -c 3 deb.debian.org}.
+	% TODO Gauss: wieder einfügen, sobald die Referenz zu Gauss existiert. Alter Stand:
+	% \item Bei Gauss zusätzlich von einem anderen Rechner aus prüfen, dass die Anmeldung per SSH funktioniert, z.\,B. mit \texttt{ssh <Benutzername>@<IP-Adresse>}. Dabei den \hyperref[gauss-benutzer]{Benutzernamen des Admin-Kontos} und die \hyperref[gauss-netzwerk]{IP-Adresse} von Gauss einsetzen.
+\end{enumerate}
+% TODO Gauss: wieder einfügen. Alter Stand:
+% \notebox{Gauss kann ab diesem Zeitpunkt von Monitor und Tastatur getrennt werden. Ab sofort können alle weiteren Operationen am Server über eine SSH-Verbindung durchgeführt werden. Gauss kann daher wieder an seinen gewohnten Platz gestellt und verkabelt werden.}
+
+\subsubsection{Anlegen der Swap-Datei}
+\label{grundsystem-installieren-swap}
+Statt einer Swap-Partition wird auf beiden Rechnern eine Swap-Datei mit 4\,GiB verwendet. Sie wird einmalig nach der Installation angelegt und aktiviert:
+\begin{Codeblock}[title=bash]{bash}
+	# Swap-Datei mit 4 GiB anlegen
+	sudo mkswap -U clear --size 4G --file /swapfile
+	# Swap-Datei aktivieren
+	sudo swapon /swapfile
+\end{Codeblock}
+
+Damit die Swap-Datei auch nach einem Neustart aktiv ist, wird folgende Zeile am Ende der Datei \texttt{/etc/fstab} ergänzt, z.\,B. mit \texttt{sudo nano /etc/fstab}:
+\begin{Codeblock}[title=/etc/fstab]{text}
+	/swapfile none swap defaults 0 0
+\end{Codeblock}
+
+Zur Kontrolle muss \texttt{swapon --show} die Datei \texttt{/swapfile} mit der Größe \texttt{4G} anzeigen, auch nach einem Neustart.
+
+\notebox{\texttt{mkswap --file} legt die Datei an und setzt die Rechte so, dass nur \texttt{root} sie lesen und schreiben kann. In \texttt{/etc/fstab} wird die Swap-Datei über ihren Pfad angegeben, nicht über eine UUID.}
+
+\minisec{Größe ändern}
+Um die Größe der Swap-Datei zu ändern, wird sie abgeschaltet, gelöscht und mit der neuen Größe neu angelegt. Der Eintrag in \texttt{/etc/fstab} bleibt unverändert.
+\begin{Codeblock}[title=bash]{bash}
+	# Swap-Datei abschalten und löschen
+	sudo swapoff /swapfile
+	sudo rm /swapfile
+	# Mit neuer Größe anlegen und aktivieren, hier z. B. 8 GiB
+	sudo mkswap -U clear --size 8G --file /swapfile
+	sudo swapon /swapfile
+\end{Codeblock}
