@@ -1,0 +1,48 @@
+\subsection{Einrichten der Systeme}
+\label{einrichten-systeme}
+Um das Einrichten der Systeme einfacher und reproduzierbar zu machen, wird das Programm \textbf{Ansible} genutzt. Es ermöglicht die Beschreibung des gewünschten Systemzustands in Form von \texttt{yaml}-Dateien. Dies bietet im Wesentlichen zwei Vorteile: Systeme können innerhalb weniger Minuten einsatzbereit gemacht werden und Einstellungen werden nicht versehentlich vergessen.
+
+\textbf{Wichtig:} \textit{Oppenheimer} wird auf dem Rechner selbst eingerichtet, während \textit{Gauss} über eine SSH-Verbindung eingerichtet wird.
+
+Die entsprechenden Konfigurationsdateien können im \href{https://github.com/fsrphysik-uds/fsr-it-infrastructure}{Repository der IT-Infrastruktur} des Fachschaftsrats gefunden werden.
+
+\subsubsection{Arbeitsrechner: Oppenheimer}
+\label{einrichten-oppenheimer}
+Um Oppenheimer mit Hilfe von Ansible einzurichten, wird zunächst das Programm selbst und Git benötigt. Diese werden wie folgt mit dem Terminal installiert:
+\begin{Codeblock}[title=bash]{bash}
+	# Zuerst System aktualisieren
+	sudo apt update && sudo apt upgrade
+	# Ansible und Git installieren
+	sudo apt install ansible git
+\end{Codeblock}
+
+Als nächstes wird das \href{https://github.com/fsrphysik-uds/fsr-it-infrastructure}{Repository der IT-Infrastruktur} von GitHub bezogen, um Zugriff auf die \textit{Playbooks} zu erhalten und diese auszuführen. Dazu wird ein temporärer Ordner erstellt, aus dem heraus die Installation durchgeführt wird. Da dieser Ordner unter \texttt{/tmp} liegt, löscht das System die nicht mehr benötigten Dateien beim nächsten Neustart automatisch.
+\begin{Codeblock}[title=bash]{bash}
+	# Temporären Ordner erstellen und dorthin wechseln
+	cd "$(mktemp -d)"
+	# Repository von GitHub clonen
+	git clone https://github.com/fsrphysik-uds/fsr-it-infrastructure
+	# In Ordner mit Ansible-Konfigurationsdateien wechseln
+	cd fsr-it-infrastructure/ansible
+\end{Codeblock}
+
+Von hier aus kann die Einrichtung des Systems mit folgendem Befehl gestartet werden. Abgefragt wird das Passwort des \hyperref[oppenheimer-benutzer]{Admin-Kontos} für \texttt{sudo}.
+\begin{Codeblock}[title=bash]{bash}
+	ansible-playbook playbooks/oppenheimer_setup.yml
+\end{Codeblock}
+
+Jetzt kann der Computer neugestartet werden. Die Einrichtung ist damit auch schon fast fertig. Nun meldet man sich entweder in einer KDE-Sitzung oder in einem freien TTY mit dem Nutzer \textit{adminfsr} an und führt folgende Befehle aus:
+
+\begin{Codeblock}[title=bash]{bash}
+	# Passwort für fsrphysik festlegen
+	sudo passwd fsrphysik
+	# Standardqualität des Druckers Gutenberg setzen
+	sudo lpadmin -p Gutenberg -o print-quality-default=4
+\end{Codeblock}
+
+Die Standardqualität von \hyperref[oppenheimer-drucker]{Gutenberg} muss von Hand gesetzt werden, da sie mit der aktuellen CUPS-Version von Debian sonst nicht richtig vom Drucker übernommen wird.
+
+% TODO: Anordnung der Monitore für fsrphysik. Die Einstellung liegt im Home-Verzeichnis
+% und geht durch das temporäre Home bei jedem Neustart verloren. Lösung noch offen.
+
+% TODO Gauss: Einrichtung von Gauss ergänzen.

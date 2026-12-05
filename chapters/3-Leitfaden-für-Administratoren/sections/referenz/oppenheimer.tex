@@ -88,11 +88,11 @@ Die Swap-Datei wird nach der Installation von Hand angelegt, siehe \autoref{grun
 
 \subsubsection{Firewall}
 \label{oppenheimer-firewall}
-% TODO: Verweis auf die Einrichtung von Oppenheimer ergänzen, sobald der Abschnitt existiert.
-Eingehende Verbindungen filtert eine Firewall mit \texttt{nftables}. Alles, was nicht ausdrücklich erlaubt ist, wird verworfen. Oppenheimer hat keine offenen Ports: Von außen kann keine Verbindung zu Oppenheimer aufgebaut werden, auch nicht per SSH. Oppenheimer wird deshalb direkt am Rechner eingerichtet und verwaltet. Ausgehende Verbindungen, z.\,B. zum Surfen oder zum Drucker, sind uneingeschränkt möglich.
+Eingehende Verbindungen filtert eine Firewall mit \texttt{nftables}. Alles, was nicht ausdrücklich erlaubt ist, wird verworfen. Von außen kann keine Verbindung zu Oppenheimer aufgebaut werden, auch nicht per SSH. Durchgelassen werden nur die Multicast-Nachrichten von Bonjour (mDNS), mit denen sich Drucker und Scanner im Netz melden (\autoref{oppenheimer-drucker}). Oppenheimer wird deshalb direkt am Rechner eingerichtet und verwaltet (\autoref{einrichten-oppenheimer}). Ausgehende Verbindungen, z.\,B. zum Surfen oder zum Drucker, sind uneingeschränkt möglich.
 
 \begin{config}
 	\configitem{Erlaubt (TCP)}{(keine)}
+	\configitem{Erlaubt (UDP)}{5353 (mDNS), nur an die Multicast-Adressen 224.0.0.251 und ff02::fb}
 	\configitem{Immer erlaubt}{Antworten auf eigene Verbindungen, ICMP, Loopback}
 	\configitem{Ausgehend}{alles erlaubt}
 	\configitem{Weiterleiten}{gesperrt}
@@ -103,11 +103,11 @@ Die Regeln sind auf mehrere Dateien verteilt. Die Grundregeln sind auf allen Rec
 \begin{description}
 	\item[\texttt{/etc/nftables.conf}] Lädt alle Dateien aus \texttt{/etc/\allowbreak nftables.conf.d/} in alphabetischer Reihenfolge.
 	\item[\texttt{00-base.conf}] Die Grundregeln aus der Tabelle oben.
-	\item[\texttt{50-<Dienst>.conf}] Die offenen Ports eines Dienstes. Auf Oppenheimer gibt es keine solche Datei.
+	\item[\texttt{50-<Dienst>.conf}] Die offenen Ports eines Dienstes. Auf Oppenheimer gibt es nur \texttt{50-mdns.conf} für Drucker und Scanner.
 \end{description}
 Im Repository der IT-Infrastruktur liegen die Grundregeln in \texttt{ansible/\allowbreak roles/\allowbreak firewall/\allowbreak files/}.
 
-Soll später doch ein Port geöffnet werden, legt die Ansible-Rolle des Dienstes eine eigene Datei an, z.\,B. für HTTPS:
+Braucht ein Dienst einen offenen Port, legt seine Ansible-Rolle eine eigene Datei an, z.\,B. für HTTPS:
 \begin{Codeblock}[title=/etc/nftables.conf.d/50-https.conf]{text}
 	table inet filter {
 		chain input {
@@ -118,3 +118,19 @@ Soll später doch ein Port geöffnet werden, legt die Ansible-Rolle des Dienstes
 Wird der Dienst entfernt, wird auch seine Datei gelöscht und der Port ist wieder geschlossen.
 
 Das Playbook prüft jede Datei mit \texttt{nft -c}, bevor es sie ablegt. Eine fehlerhafte Datei würde sonst beim nächsten Neustart verhindern, dass \texttt{nftables} startet, und der Rechner wäre ohne Firewall. Das Neuladen ist außerdem atomar: Enthält die Konfiguration einen Fehler, bleiben die bisherigen Regeln aktiv. Die aktiven Regeln zeigt \texttt{sudo nft list ruleset}.
+
+\subsubsection{Drucker und Scanner}
+\label{oppenheimer-drucker}
+Der Fachschaftsrat hat ein Multifunktionsgerät zum Drucken und Scannen. Es meldet sich per Bonjour (mDNS) selbst im Netz und wird ohne eigenen Treiber angesprochen, zum Drucken über IPP Everywhere und zum Scannen über eSCL. Auf Oppenheimer muss es deshalb nicht eingerichtet werden: CUPS legt beim ersten Drucken automatisch eine Warteschlange an, und \texttt{skanpage} findet den Scanner von selbst.
+
+\begin{config}
+	\configitem{Name}{Gutenberg}
+	\configitem{IP-Adresse}{134.96.1.76}
+	\configitem{Drucken}{IPP Everywhere über CUPS}
+	\configitem{Scannen}{eSCL über SANE (\texttt{sane-airscan}), Programm \texttt{skanpage}}
+	\configitem{Erkennung}{Bonjour (\texttt{avahi-daemon}), UDP-Port 5353 in der Firewall freigegeben}
+\end{config}
+
+Die Standardqualität von Gutenberg wird bei der Einrichtung von Oppenheimer einmalig von Hand gesetzt, da sie mit der aktuellen CUPS-Version von Debian sonst nicht richtig vom Drucker übernommen wird (\autoref{einrichten-oppenheimer}). Die Einstellung gilt für alle Benutzer und bleibt auch nach einem Neustart erhalten. In den persönlichen Druckeinstellungen von \texttt{fsrphysik} darf sie nicht gesetzt werden, da das Home-Verzeichnis nach jedem Neustart leer ist (\autoref{oppenheimer-benutzer}).
+
+Findet Oppenheimer den Drucker nicht, zeigt \texttt{avahi-browse -rt \_ipp.\_tcp}, ob er sich im Netz meldet. Die bekannten Drucker und ihre Einstellungen zeigt \texttt{lpstat -l -p}.
