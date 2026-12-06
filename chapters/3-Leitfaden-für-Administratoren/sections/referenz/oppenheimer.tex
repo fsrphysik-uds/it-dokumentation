@@ -219,8 +219,9 @@ Oppenheimer startet ohne Textmeldungen. Das Menü von GRUB ist ausgeblendet, ans
 \label{oppenheimer-updates}
 Oppenheimer spielt täglich alle Updates automatisch ein (\texttt{unattended-upgrades}). Debians Voreinstellung erfasst auch das Hauptarchiv von Forky, nicht nur die Sicherheitsupdates. Erfordert ein Update einen Neustart, z.\,B. ein neuer Kernel, startet Oppenheimer um 04:00 Uhr neu, auch wenn jemand angemeldet ist.
 
+Die Konfigurationen und Logs lassen sich an folgenden Orten finden:
 \begin{config}
 	\configitem{Updates einschalten}{/etc/apt/apt.conf.d/20auto-upgrades}
 	\configitem{Neustart}{/etc/apt/apt.conf.d/52unattended-upgrades-local}
-	\configitem{Protokoll}{/var/log/unattended-upgrades/}
+	\configitem{Logs}{/var/log/unattended-upgrades/}
 \end{config}
