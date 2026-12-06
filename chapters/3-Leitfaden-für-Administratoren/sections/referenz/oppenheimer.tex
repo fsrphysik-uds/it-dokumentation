@@ -110,10 +110,10 @@ Im Repository der IT-Infrastruktur liegen die Grundregeln in \texttt{ansible/\al
 Braucht ein Dienst einen offenen Port, legt seine Ansible-Rolle eine eigene Datei an, z.\,B. für HTTPS:
 \begin{Codeblock}[title=/etc/nftables.conf.d/50-https.conf]{text}
 	table inet filter {
-		chain input {
-			tcp dport 443 accept comment "HTTPS (nginx)"
+			chain input {
+					tcp dport 443 accept comment "HTTPS (nginx)"
+				}
 		}
-	}
 \end{Codeblock}
 Wird der Dienst entfernt, wird auch seine Datei gelöscht und der Port ist wieder geschlossen.
 
@@ -134,3 +134,93 @@ Der Fachschaftsrat hat ein Multifunktionsgerät zum Drucken und Scannen. Es meld
 Die Standardqualität von Gutenberg wird bei der Einrichtung von Oppenheimer einmalig von Hand gesetzt, da sie mit der aktuellen CUPS-Version von Debian sonst nicht richtig vom Drucker übernommen wird (\autoref{einrichten-oppenheimer}). Die Einstellung gilt für alle Benutzer und bleibt auch nach einem Neustart erhalten. In den persönlichen Druckeinstellungen von \texttt{fsrphysik} darf sie nicht gesetzt werden, da das Home-Verzeichnis nach jedem Neustart leer ist (\autoref{oppenheimer-benutzer}).
 
 Findet Oppenheimer den Drucker nicht, zeigt \texttt{avahi-browse -rt \_ipp.\_tcp}, ob er sich im Netz meldet. Die bekannten Drucker und ihre Einstellungen zeigt \texttt{lpstat -l -p}.
+
+\subsubsection{Desktop (KDE Plasma)}
+\label{oppenheimer-desktop}
+Als Desktop wird KDE Plasma verwendet, als Anmeldebildschirm der Plasma Login Manager. Da das Home-Verzeichnis von \texttt{fsrphysik} nach jedem Neustart leer ist (\autoref{oppenheimer-benutzer}), sind alle Einstellungen des FSR systemweit festgelegt. Viele davon sind gesperrt (\enquote{Kiosk}): In den Konfigurationsdateien sind sie mit \texttt{[\$i]} markiert und lassen sich von den Benutzern nicht ändern.
+
+\begin{config}
+	\configitem{Einstellungen}{/etc/xdg/ (kdeglobals, kscreenlockerrc, powerdevilrc, mimeapps.list u.\,a.)}
+	\configitem{Look-and-Feel}{/usr/local/share/plasma/look-and-feel/de.fsrphysik.desktop/}
+	\configitem{Hintergrundbild}{/usr/local/share/wallpapers/FSR/}
+	\configitem{Anmeldebildschirm}{/etc/plasmalogin.conf}
+	\configitem{Benutzerbild}{/var/lib/AccountsService/icons/fsrphysik}
+	\configitem{Tastenkürzel Terminal}{/usr/local/share/kglobalaccel/terminal-alacritty.desktop}
+\end{config}
+
+Eigene Dateien des FSR liegen unter \texttt{/usr/local/share}, getrennt von den Dateien der Debian-Pakete. Die Dateien in \texttt{/etc/xdg/} werden vollständig von Ansible geschrieben. Änderungen werden im Repository der IT-Infrastruktur in \texttt{ansible/\allowbreak roles/\allowbreak kde/\allowbreak files/} vorgenommen und mit dem Playbook übertragen. Sie gelten ab der nächsten Anmeldung.
+
+\subsubsection{Firefox}
+\label{oppenheimer-firefox}
+Da sich alle Mitglieder das Konto \texttt{fsrphysik} teilen, ist Firefox über systemweite Richtlinien so eingestellt, dass keine persönlichen Daten zurückbleiben. Die Richtlinien gelten für alle Konten und lassen sich in Firefox nicht ändern.
+
+\begin{config}
+	\configitem{Richtlinien}{/etc/firefox/policies/policies.json}
+	\configitem{Im Repository}{ansible/roles/firefox/files/policies.json}
+	\configitem{Kontrolle}{about:policies}
+\end{config}
+
+\begin{description}
+	\item[Beim Beenden gelöscht] Verlauf, Cookies, Cache, Downloads-Liste, Formulardaten, Sitzungen und Website-Einstellungen. Wer Firefox schließt, ist überall abgemeldet.
+	\item[Nicht gespeichert] Passwörter, Adressen, Zahlungsdaten und Formulareingaben. Firefox bietet das Speichern gar nicht erst an, und gespeicherte Passwörter lassen sich nicht anzeigen.
+	\item[Nur HTTPS] Seiten werden nur per HTTPS geladen. Unterstützt eine Seite das nicht, erscheint eine Warnung, die man für diese Seite wegklicken kann.
+	\item[Abgeschaltet] Firefox-Konto und Synchronisation, Übersetzung von Webseiten, Telemetrie und Studien, Frage nach dem Standardbrowser, Ändern des Desktop-Hintergrunds über Firefox.
+	\item[Voreingestellt] Startseite und Suchmaschine Startpage, Lesezeichenleiste immer sichtbar mit dem Ordner \enquote{FSR Physik} (Fachschafts-Mail, Website der Fachschaft, Archiv).
+\end{description}
+
+Änderungen werden in der Datei im Repository vorgenommen und mit dem Playbook für Oppenheimer übertragen; sie gelten nach einem Neustart von Firefox. Unter \texttt{about:policies} zeigt Firefox, welche Richtlinien aktiv sind und ob die Datei Fehler enthält. Welche Richtlinien es gibt, beschreibt Mozilla unter \url{https://mozilla.github.io/policy-templates/}.
+
+\subsubsection{LaTeX}
+\label{oppenheimer-latex}
+Für \LaTeX{} sind die vollständige Distribution TeX~Live (\texttt{texlive-full}) und der Editor Kile installiert. Beide kommen aus Debian und werden mit den automatischen Updates aktuell gehalten.
+
+\begin{description}
+	\item[Kompilieren] QuickBuild verwendet LuaLaTeX und öffnet danach die PDF-Datei. Die Live-Vorschau verwendet ebenfalls LuaLaTeX und kompiliert beim Speichern in einen temporären Ordner.
+	\item[Aufräumen] Beim Schließen eines Dokuments löscht Kile die Hilfsdateien (\texttt{.aux}, \texttt{.log}, \texttt{.toc} usw.).
+	\item[Rechtschreibprüfung] Deutsch als Standard, Englisch als zweite Sprache, die Sprache wird je Satz erkannt. Gilt für alle KDE-Programme.
+\end{description}
+
+\begin{config}
+	\configitem{Kile}{/etc/xdg/kilerc (gesperrt)}
+	\configitem{Rechtschreibprüfung}{/etc/xdg/KDE/Sonnet.conf (nicht sperrbar)}
+	\configitem{Vorlagen des FSR}{/usr/local/share/texmf/tex/latex/fsr-latex-templates/}
+	\configitem{Aktualisierung}{update-fsr-templates.timer, alle 15 Minuten}
+\end{config}
+
+Die \hyperref[latex-uebersicht]{Vorlagen des FSR} sind systemweit installiert. Sie werden aus dem \href{https://github.com/fsrphysik-uds/latex-templates}{Repository der Vorlagen} geklont. Ein systemd-Timer holt alle 15 Minuten den aktuellen Stand (\texttt{git pull}) und erneuert anschließend den Dateiindex von TeX (\texttt{mktexlsr}), damit auch neue Dateien gefunden werden. Ob das funktioniert, zeigen folgende Befehle:
+\begin{Codeblock}[title=bash]{bash}
+	# Wann lief der Timer zuletzt, wann läuft er als Nächstes?
+	systemctl list-timers update-fsr-templates.timer
+	# Meldungen des letzten Laufs
+	journalctl -u update-fsr-templates.service -n 20
+	# Findet TeX die Vorlagen?
+	kpsewhich <name-der-dokumentklasse>.cls
+\end{Codeblock}
+
+\subsubsection{Startvorgang}
+\label{oppenheimer-start}
+Oppenheimer startet ohne Textmeldungen. Das Menü von GRUB ist ausgeblendet, anschließend zeigt Plymouth einen Startbildschirm mit Debian-Logo und Spinner.
+
+\begin{config}
+	\configitem{GRUB}{/etc/default/grub.d/50-quiet-boot.cfg}
+	\configitem{Wartezeit GRUB}{1 Sekunde, Menü ausgeblendet}
+	\configitem{Kernel-Parameter}{quiet splash loglevel=3 systemd.show\_status=false udev.log\_level=3 vt.global\_cursor\_default=0}
+\end{config}
+
+\begin{description}
+	\item[GRUB-Menü anzeigen] Während der Wartesekunde \texttt{Esc} drücken, z.\,B. um nach einem fehlerhaften Kernel-Update einen älteren Kernel zu starten.
+	\item[Startmeldungen anzeigen] Während des Starts \texttt{Esc} drücken. Plymouth schaltet dann auf die Textmeldungen um.
+	\item[Textcursor] Durch den Parameter \texttt{vt.\allowbreak global\_\allowbreak cursor\_\allowbreak default=0} ist der Cursor auf allen Textkonsolen (\texttt{Strg+Alt+F2} usw.) unsichtbar. Die Eingabe funktioniert trotzdem.
+\end{description}
+
+Änderungen an der GRUB-Datei werden erst mit \texttt{update-grub} wirksam, ein anderes Plymouth-Theme erst mit \texttt{update-initramfs -u}. Beides erledigt das Playbook bei Ausführung. Ansonsten können auch Änderungen manuell mit diesen Befehlen angewendet werden.
+
+\subsubsection{Automatische Updates}
+\label{oppenheimer-updates}
+Oppenheimer spielt täglich alle Updates automatisch ein (\texttt{unattended-upgrades}). Debians Voreinstellung erfasst auch das Hauptarchiv von Forky, nicht nur die Sicherheitsupdates. Erfordert ein Update einen Neustart, z.\,B. ein neuer Kernel, startet Oppenheimer um 04:00 Uhr neu, auch wenn jemand angemeldet ist.
+
+\begin{config}
+	\configitem{Updates einschalten}{/etc/apt/apt.conf.d/20auto-upgrades}
+	\configitem{Neustart}{/etc/apt/apt.conf.d/52unattended-upgrades-local}
+	\configitem{Protokoll}{/var/log/unattended-upgrades/}
+\end{config}
